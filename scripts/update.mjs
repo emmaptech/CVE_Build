@@ -2,10 +2,12 @@
 // data/ 아래에 화면과 외부 프로그램이 읽을 JSON 파일을 만든다. 1시간마다 실행되는 것을 전제로 한다.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { computeTier, computeThreat } from '../lib/classify.mjs';
 import { normalizeRecord, kstDay, rawUrl } from '../lib/normalize.mjs';
 import { KISA_BASE, listUrl, viewUrl, parseList, parseNoticeCves, parseAlertLevel, makeNotice } from '../lib/kisa.mjs';
+import { createTranslator, sourceOf } from '../assets/gemini.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
@@ -225,7 +227,45 @@ for (const rec of store.values()) {
   }
 }
 
-// ---------- 5. 보관 기간 정리 후 파일로 나누기 ----------
+// ---------- 5. 한글 번역 (설정한 등급만, 기본은 긴급) ----------
+// 제미나이 키(GEMINI_API_KEY)가 있을 때만 한다. 번역은 레코드의 ko에 남아 다음 실행부터는 다시 번역하지 않는다.
+// 여기서 실패해도 수집은 계속한다. 못 한 건은 다음 실행 때 이어서 한다.
+const translation = await translateTiers();
+async function translateTiers() {
+  const tiers = cfg.translateTiers || [];
+  const out = { enabled: Boolean(process.env.GEMINI_API_KEY) && tiers.length > 0, tiers, done: 0, pending: 0 };
+  const hash = (src) => createHash('sha1').update(`${src.title}\n${src.description}`).digest('hex').slice(0, 10);
+  // 원문이 바뀐 건은 다시 번역한다. 최근에 메인에 올라온 것부터.
+  const todo = [...store.values()]
+    .filter((r) => r.f && r.fa >= CUTOFF_DAY && tiers.includes(r.tier) && r.ko?.h !== hash(sourceOf(r)))
+    .sort((a, b) => (b.us || b.seen).localeCompare(a.us || a.seen) || a.id.localeCompare(b.id));
+  out.pending = todo.length;
+  if (!out.enabled || !todo.length) return out;
+
+  const translate = createTranslator(process.env.GEMINI_API_KEY, process.env.GEMINI_API_BASE ? { base: process.env.GEMINI_API_BASE } : {});
+  const gap = Number(process.env.GEMINI_GAP_MS ?? 4000); // 무료 한도의 분당 요청 수를 넘지 않도록 간격을 둔다.
+  let streak = 0;
+  for (const rec of todo.slice(0, cfg.translatePerRun || 30)) {
+    if (out.done || streak) await sleep(gap);
+    const src = sourceOf(rec);
+    try {
+      const { t, d, model } = await translate(src);
+      rec.ko = { t, d, h: hash(src) };
+      out.model = model;
+      out.done++;
+      out.pending--;
+      streak = 0;
+    } catch (e) {
+      out.error = e.code || 'fail';
+      // 키 문제와 한도 초과는 계속해도 같으므로 멈춘다. 그 밖의 오류는 세 번 연달아 나면 멈춘다.
+      if (e.code === 'key' || e.code === 'quota' || ++streak >= 3) break;
+    }
+  }
+  log(`번역 ${out.done}건, 남은 것 ${out.pending}건${out.error ? ` (오류: ${out.error})` : ''}`);
+  return out;
+}
+
+// ---------- 6. 보관 기간 정리 후 파일로 나누기 ----------
 const days = new Map();
 const featured = [];
 const tracked = [];
@@ -253,6 +293,7 @@ const meta = {
   threat,
   kisaAlert: kisa.alert,
   sources,
+  translation,
   featuredCount: featured.length,
   days: dayList.map((d) => {
     const t = [0, 0, 0, 0, 0];

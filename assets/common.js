@@ -52,7 +52,9 @@ const firstSentence = (d) => {
 // 한글 번역: 데이터에 들어 있는 것(ko)이 있으면 그것을, 없으면 이 브라우저에서 번역해 둔 것을 쓴다.
 export const koOf = (r) => r.ko || cached(r.id);
 const originalTitle = (r) => r.t || r.kev?.name || firstSentence(r.d) || productOf(r) || r.id;
-export const titleOf = (r) => koOf(r)?.t || originalTitle(r);
+// 번역에 제목이 없으면(원문에 제목이 없던 건) 번역된 설명의 첫 문장을 제목으로 쓴다.
+const koTitle = (r, ko = koOf(r)) => ko?.t || (ko?.d && !r.t && !r.kev?.name ? firstSentence(ko.d) : '');
+export const titleOf = (r) => koTitle(r) || originalTitle(r);
 export const descOf = (r) => koOf(r)?.d || r.d || '';
 export const isNew = (r, now = Date.now()) => [r.seen, r.us].some((t) => t && now - Date.parse(t) < DAY);
 export const isWatch = (r, watchTypes) => (r.ty || []).some((t) => watchTypes.includes(t));
@@ -198,7 +200,7 @@ function renderDetail() {
 
   $('.drawer', drawer).innerHTML = `
     <header><span class="tier t${r.tier}">${TIER[r.tier].label}</span><code>${r.id}</code>${badges(r)}<button data-close aria-label="닫기">✕</button></header>
-    <h2>${esc(showKo && ko.t ? ko.t : originalTitle(r))}</h2>
+    <h2>${esc((showKo && koTitle(r, ko)) || originalTitle(r))}</h2>
     <div class="facts">
       <div><b>${scoreText(r)}</b><span>CVSS</span></div>
       <div><b>${esc(productOf(r) || '-')}</b><span>영향 제품</span></div>
