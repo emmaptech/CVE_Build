@@ -10,21 +10,19 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: update-and-deploy
   cancel-in-progress: false
 
 jobs:
-  update:
+  # 데이터를 모으고 사이트 묶음을 올린다.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -72,5 +70,17 @@ jobs:
         with:
           path: _site
 
+  # 올린 묶음을 GitHub Pages에 배포한다. 올린 직후에는 묶음이 목록에 바로 보이지 않을 수 있어 작업을 나눈다.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
