@@ -153,3 +153,13 @@ code { font-family: var(--mono); }
 .lrow .tt small { display: block; color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lrow .tg { text-align: right; max-width: 420px; white-space: nowrap; overflow: hidden; } .lrow time { color: var(--ink-3); font-size: 12.5px; text-align: right; }
 @media (max-width: 900px) { .lrow { grid-template-columns: 52px 34px minmax(0, 1fr) 40px; } .lrow .tg { display: none; } .listpage { padding: 14px 12px 30px; } }
+
+/* 번역 */
+.btn.sm { padding: 3px 10px; font-size: 12px; letter-spacing: 0; color: var(--ink); } .btn[disabled] { opacity: .6; cursor: default; }
+.drawer h3.with-btn { display: flex; align-items: center; gap: 8px; } .drawer h3.with-btn small { letter-spacing: 0; } .drawer h3.with-btn .btn { margin-left: auto; }
+.tr-error { color: var(--t1-ink) !important; margin-bottom: 8px !important; }
+.keybox { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; }
+.keybox p { font-size: 12.5px; color: var(--ink-2); margin: 0 0 10px; } .keybox div { display: flex; gap: 8px; }
+.keybox input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line-2); border-radius: 8px; color: var(--ink); font: inherit; padding: 6px 10px; }
+.drawer footer { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.linkish { background: none; border: 0; padding: 0; color: var(--ink-3); font-size: 12.5px; text-decoration: underline; }

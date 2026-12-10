@@ -42,6 +42,7 @@ async function init() {
   $('#filters').addEventListener('input', onInput);
   $('#filters').addEventListener('click', onChip);
   document.addEventListener('click', onClick);
+  document.addEventListener('cve-translated', renderRows); // 번역한 제목을 목록에도 반영
 }
 
 async function load() {
@@ -61,7 +62,7 @@ function apply() {
     if (state.type.length && !state.type.some((t) => r.ty.includes(t))) return false;
     if (state.covered && !r.f) return false;
     if (words.length) {
-      const hay = `${r.id} ${r.t} ${r.d} ${r.ko?.t || ''} ${(r.pr || []).flat().join(' ')}`.toLowerCase();
+      const hay = `${r.id} ${r.t} ${r.d} ${titleOf(r)} ${(r.pr || []).flat().join(' ')}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) return false;
     }
     return true;

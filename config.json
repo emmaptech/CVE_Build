@@ -3,5 +3,7 @@
   "featuredWindowDays": 7,
   "retentionDays": 90,
   "bulkNoticeThreshold": 100,
-  "bootstrapDays": 30
+  "bootstrapDays": 30,
+  "translateTiers": [1],
+  "translatePerRun": 60
 }
