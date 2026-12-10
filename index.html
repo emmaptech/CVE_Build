@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>취약점 상황판</title>
+<meta name="description" content="CVE · CISA KEV · KISA 보안공지를 모아 등급별로 보여주는 일일 취약점 상황판">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header id="top" class="top"></header>
+<main class="dash">
+  <div class="grid">
+    <div class="col-left">
+      <section class="card" id="threat" aria-label="오늘의 위협 수준"></section>
+      <section class="card" id="tiers" aria-label="등급별 건수"></section>
+      <section class="card" id="watch" aria-label="관심 유형"></section>
+    </div>
+    <section class="card radar" id="radar" aria-label="위협 레이더"></section>
+    <section class="feed" id="feed" aria-label="취약점 목록"></section>
+  </div>
+  <section class="card" id="kisa" aria-label="KISA 보안공지"></section>
+</main>
+<script type="module" src="assets/main.js"></script>
+</body>
+</html>

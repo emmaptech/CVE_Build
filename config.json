@@ -1,0 +1,7 @@
+{
+  "watchTypes": ["priv", "data", "rce", "auth"],
+  "featuredWindowDays": 7,
+  "retentionDays": 90,
+  "bulkNoticeThreshold": 100,
+  "bootstrapDays": 30
+}

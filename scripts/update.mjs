@@ -1,0 +1,283 @@
+// 취약점 데이터 수집: CVE 목록(cve.org GitHub 미러) + CISA KEV + KISA 보안공지를 모아
+// data/ 아래에 화면과 외부 프로그램이 읽을 JSON 파일을 만든다. 1시간마다 실행되는 것을 전제로 한다.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { computeTier, computeThreat } from '../lib/classify.mjs';
+import { normalizeRecord, kstDay, rawUrl } from '../lib/normalize.mjs';
+import { KISA_BASE, listUrl, viewUrl, parseList, parseNoticeCves, parseAlertLevel, makeNotice } from '../lib/kisa.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const cfg = JSON.parse(await fs.readFile(path.join(ROOT, 'config.json'), 'utf8'));
+
+const DELTA_URL = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json';
+const KEV_URL = 'https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json';
+const UA = 'Mozilla/5.0 (compatible; cve-board)';
+const DAY = 864e5;
+const NOW = Date.now();
+const NOW_ISO = new Date(NOW).toISOString();
+const CUTOFF_DAY = kstDay(NOW - cfg.retentionDays * DAY);
+
+// 날짜만 아는 항목의 시각: 그날의 끝으로 보되 현재 시각을 넘지 않게 한다(초기 수집 때만 사용).
+const dayEnd = (day, zone) => new Date(Math.min(NOW, Date.parse(`${day}T23:59:59${zone}`))).toISOString();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+async function get(url, { as = 'json', tries = 4, timeout = 30000 } = {}) {
+  let err;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(timeout) });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+      return as === 'json' ? await res.json() : await res.text();
+    } catch (e) {
+      err = e;
+      if (i < tries - 1) await sleep(700 * 2 ** i);
+    }
+  }
+  throw err;
+}
+
+async function pool(items, size, fn) {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (i < items.length) await fn(items[i++]);
+    }),
+  );
+}
+
+async function readJson(rel, fallback) {
+  try {
+    return JSON.parse(await fs.readFile(path.join(DATA, rel), 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+async function writeJson(rel, value) {
+  const file = path.join(DATA, rel);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(value));
+}
+
+// ---------- 이전 실행 결과 불러오기 ----------
+const state = await readJson('state.json', { cursor: null, pending: [], gone: [] });
+const prevMeta = await readJson('meta.json', { sources: {} });
+const prevKisa = await readJson('kisa.json', { alert: null, notices: [] });
+const bootstrap = !state.cursor;
+const store = new Map();
+try {
+  for (const f of await fs.readdir(path.join(DATA, 'days'))) {
+    if (f.endsWith('.json')) for (const r of await readJson(`days/${f}`, [])) store.set(r.id, r);
+  }
+} catch {}
+for (const r of await readJson('tracked.json', [])) store.set(r.id, r);
+for (const r of await readJson('featured.json', [])) store.set(r.id, r);
+log(`이전 데이터 ${store.size}건, ${bootstrap ? '처음 실행(초기 수집)' : `마지막 수집 ${state.cursor}`}`);
+
+const sources = {};
+const mark = (name, ok, extra = {}) => {
+  sources[name] = { ok, checkedAt: NOW_ISO, lastOk: ok ? NOW_ISO : prevMeta.sources?.[name]?.lastOk || null, ...extra };
+};
+
+// ---------- 1. CISA KEV (실제 악용 목록) ----------
+let kevMap = null;
+try {
+  const j = await get(KEV_URL, { timeout: 60000 });
+  kevMap = new Map(
+    j.vulnerabilities.map((v) => [
+      v.cveID,
+      { d: v.dateAdded, due: v.dueDate || null, rw: v.knownRansomwareCampaignUse === 'Known', name: v.vulnerabilityName || '', vp: [v.vendorProject || '', v.product || ''] },
+    ]),
+  );
+  mark('kev', true, { count: kevMap.size });
+  log(`KEV ${kevMap.size}건`);
+} catch (e) {
+  mark('kev', false, { error: String(e.message || e) });
+  log('KEV 수집 실패:', e.message);
+}
+
+// ---------- 2. KISA 보안공지 + 경보단계 ----------
+let kisa = prevKisa;
+try {
+  const known = new Map(prevKisa.notices.map((n) => [n.id, n]));
+  const items = new Map();
+  for (let page = 1; page <= 30; page++) {
+    const html = await get(listUrl(page), { as: 'text' });
+    const list = html ? parseList(html) : [];
+    if (page === 1 && !list.length) throw new Error('공지 목록을 읽지 못했습니다');
+    if (!list.length) break;
+    for (const it of list) items.set(it.id, it);
+    const normal = list.filter((x) => !x.pinned);
+    if (!normal.length || normal.every((x) => x.date < CUTOFF_DAY)) break;
+    if (known.size && normal.every((x) => known.has(x.id))) break;
+    await sleep(200);
+  }
+  const notices = new Map();
+  for (const n of prevKisa.notices) if (n.date >= CUTOFF_DAY) notices.set(n.id, { ...n, pinned: items.has(n.id) ? items.get(n.id).pinned : false });
+  let added = 0;
+  for (const it of items.values()) {
+    if (it.date < CUTOFF_DAY || known.has(it.id)) continue;
+    const html = await get(viewUrl(it.id), { as: 'text' });
+    const n = makeNotice(it, html ? parseNoticeCves(html) : [], cfg.bulkNoticeThreshold);
+    n.seen = bootstrap ? dayEnd(it.date, '+09:00') : NOW_ISO;
+    notices.set(n.id, n);
+    added++;
+    await sleep(200);
+  }
+  let alert = prevKisa.alert;
+  try {
+    const level = parseAlertLevel((await get(`${KISA_BASE}/kr/main.do`, { as: 'text' })) || '');
+    if (level) alert = { ...level, checkedAt: NOW_ISO };
+  } catch (e) {
+    log('KISA 경보단계 확인 실패:', e.message);
+  }
+  kisa = { alert, notices: [...notices.values()].sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id)) };
+  mark('kisa', true, { count: kisa.notices.length, added });
+  log(`KISA 공지 ${kisa.notices.length}건 (신규 ${added}건), 경보단계 ${alert?.label ?? '확인 불가'}`);
+} catch (e) {
+  mark('kisa', false, { error: String(e.message || e) });
+  log('KISA 수집 실패:', e.message);
+}
+const noticeById = new Map(kisa.notices.map((n) => [n.id, n]));
+const kisaRefs = new Map();
+for (const n of kisa.notices) for (const id of n.cves) (kisaRefs.get(id) || kisaRefs.set(id, []).get(id)).push(n.id);
+
+// ---------- 3. CVE 신규·변경분 ----------
+const gone = new Set(state.gone || []);
+const want = new Set(state.pending || []);
+let cursor = state.cursor;
+try {
+  const delta = await get(DELTA_URL, { timeout: 180000 });
+  const since = state.cursor ? Date.parse(state.cursor) : NOW - cfg.bootstrapDays * DAY;
+  let newest = since;
+  for (const entry of delta) {
+    const t = Date.parse(entry.fetchTime);
+    if (!(t > since)) continue;
+    if (t > newest) newest = t;
+    for (const x of entry.new || []) want.add(x.cveId);
+    for (const x of entry.updated || []) if (store.has(x.cveId)) want.add(x.cveId);
+  }
+  cursor = new Date(newest).toISOString();
+  mark('cve', true);
+} catch (e) {
+  mark('cve', false, { error: String(e.message || e) });
+  log('CVE 변경 목록 수집 실패:', e.message);
+}
+// KEV·KISA가 가리키지만 아직 갖고 있지 않은 CVE(오래전에 공개된 것 포함)
+if (kevMap) for (const [id, k] of kevMap) if (k.d >= CUTOFF_DAY && !store.has(id)) want.add(id);
+for (const id of kisaRefs.keys()) if (!store.has(id) && !gone.has(id)) want.add(id);
+
+const ids = [...want];
+const failed = [];
+let fetched = 0;
+log(`CVE 레코드 ${ids.length}건 가져오는 중…`);
+await pool(ids, 24, async (id) => {
+  try {
+    const json = await get(rawUrl(id), { tries: 3 });
+    const rec = json && normalizeRecord(json);
+    if (!rec) {
+      store.delete(id);
+      gone.add(id);
+      return;
+    }
+    const prev = store.get(id);
+    if (prev) for (const k of ['kev', 'seen', 'us', 'ko']) if (prev[k] != null) rec[k] = prev[k];
+    store.set(id, rec);
+    fetched++;
+  } catch {
+    failed.push(id);
+  }
+});
+if (sources.cve) Object.assign(sources.cve, { fetched, failed: failed.length });
+log(`가져옴 ${fetched}건, 실패 ${failed.length}건(다음 실행 때 재시도)`);
+
+// ---------- 4. 등급·메인 노출 여부 판정 ----------
+for (const rec of store.values()) {
+  if (kevMap) {
+    const k = kevMap.get(rec.id);
+    if (k) rec.kev = k;
+    else delete rec.kev;
+  }
+  const refIds = kisaRefs.get(rec.id);
+  if (refIds) rec.kisa = refIds;
+  else delete rec.kisa;
+  rec.tier = computeTier({ score: rec.s, expl: rec.e, kev: rec.kev });
+
+  const refs = (refIds || []).map((n) => noticeById.get(n));
+  // 메인 노출: CISA가 다뤘거나(KEV·악용 판정), KISA가 공지한 것. 묶음 공지(MS 정기 공지 등)는 높음 이상만.
+  const viaKisa = refs.filter((n) => !n.bulk || rec.tier <= 2);
+  rec.f = !!rec.kev || rec.e === 'active' || viaKisa.length > 0;
+  if (rec.f) {
+    if (!rec.seen) {
+      const dates = [rec.kev && dayEnd(rec.kev.d, 'Z'), ...viaKisa.map((n) => dayEnd(n.date, '+09:00'))].filter(Boolean).sort();
+      rec.seen = bootstrap ? dates[0] || rec.p || NOW_ISO : NOW_ISO;
+    }
+    if (rec.tier === 1 && !rec.us) rec.us = bootstrap ? (rec.kev ? dayEnd(rec.kev.d, 'Z') : rec.seen) : NOW_ISO;
+    if (rec.tier !== 1) delete rec.us;
+    rec.fa = kstDay(Math.max(Date.parse(rec.seen), rec.us ? Date.parse(rec.us) : 0));
+  } else {
+    delete rec.seen;
+    delete rec.us;
+    delete rec.fa;
+  }
+}
+
+// ---------- 5. 보관 기간 정리 후 파일로 나누기 ----------
+const days = new Map();
+const featured = [];
+const tracked = [];
+for (const rec of store.values()) {
+  const day = kstDay(rec.p);
+  const inDays = day && day >= CUTOFF_DAY;
+  const inFeatured = rec.f && rec.fa >= CUTOFF_DAY;
+  if (inDays) (days.get(day) || days.set(day, []).get(day)).push(rec);
+  if (inFeatured) featured.push(rec);
+  else if (!inDays && (rec.kisa || (rec.kev && rec.kev.d >= CUTOFF_DAY))) tracked.push(rec);
+}
+const byNewest = (a, b) => (b.p || '').localeCompare(a.p || '') || a.id.localeCompare(b.id);
+featured.sort((a, b) => b.fa.localeCompare(a.fa) || a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
+
+const recent = (iso) => iso && NOW - Date.parse(iso) < DAY;
+const threat = computeThreat({
+  recentNotices: kisa.notices.filter((n) => recent(n.seen)),
+  recentUrgent: featured.filter((r) => r.tier === 1 && recent(r.us)),
+});
+
+const dayList = [...days.keys()].sort().reverse();
+const meta = {
+  updatedAt: NOW_ISO,
+  config: { featuredWindowDays: cfg.featuredWindowDays, retentionDays: cfg.retentionDays, watchTypes: cfg.watchTypes },
+  threat,
+  kisaAlert: kisa.alert,
+  sources,
+  featuredCount: featured.length,
+  days: dayList.map((d) => {
+    const t = [0, 0, 0, 0, 0];
+    for (const r of days.get(d)) t[r.tier - 1]++;
+    return { date: d, n: days.get(d).length, t };
+  }),
+};
+
+await fs.mkdir(path.join(DATA, 'days'), { recursive: true });
+for (const f of await fs.readdir(path.join(DATA, 'days'))) {
+  if (f.endsWith('.json') && !days.has(f.slice(0, -5))) await fs.rm(path.join(DATA, 'days', f));
+}
+const slim = ({ rf, ...rest }) => rest; // 날짜별 파일은 참고 링크를 빼서 가볍게 유지
+for (const [d, list] of days) await writeJson(`days/${d}.json`, list.sort(byNewest).map(slim));
+await writeJson('featured.json', featured);
+await writeJson('tracked.json', tracked);
+await writeJson('kisa.json', kisa);
+await writeJson('meta.json', meta);
+const referenced = (id) => kisaRefs.has(id) || (kevMap?.get(id)?.d ?? '') >= CUTOFF_DAY;
+// 날짜별 파일에만 있던 레코드가 메인 대상이 되면 참고 링크가 없으므로 다음 실행 때 다시 가져온다.
+const needRefs = featured.filter((r) => r.rf === undefined).map((r) => r.id);
+await writeJson('state.json', { cursor, pending: [...new Set([...failed, ...needRefs])], gone: [...gone].filter(referenced) });
+
+log(`완료: 날짜별 ${dayList.length}일 ${[...days.values()].reduce((n, l) => n + l.length, 0)}건, 메인 대상 ${featured.length}건, 위협 수준 ${threat.label}`);
+if (!sources.cve?.ok && !sources.kev?.ok && !sources.kisa?.ok) {
+  console.error('모든 데이터 소스 수집에 실패했습니다.');
+  process.exit(1);
+}

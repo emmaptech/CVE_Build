@@ -1,0 +1,76 @@
+# 1시간마다 취약점 데이터를 새로 모아 GitHub Pages에 배포한다.
+# 모은 데이터는 코드와 섞이지 않도록 'data' 브랜치에 최신 상태 하나만 보관한다(이력은 남기지 않음).
+name: 데이터 갱신 및 배포
+
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 테스트
+        run: npm test
+
+      - name: 이전 데이터 불러오기
+        run: |
+          if git fetch --depth=1 origin data; then
+            mkdir -p data
+            git archive FETCH_HEAD | tar -x -C data
+          else
+            echo "data 브랜치가 아직 없습니다. 처음부터 수집합니다."
+          fi
+
+      - name: 취약점 데이터 수집
+        run: node scripts/update.mjs
+
+      - name: 데이터 저장 (data 브랜치)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd data
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "데이터 갱신 $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          rm -rf .git
+
+      - name: 사이트 묶기
+        run: |
+          mkdir _site
+          cp -r index.html list.html report.html assets config.json data _site/
+          rm -f _site/data/state.json _site/data/tracked.json
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

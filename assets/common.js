@@ -1,0 +1,155 @@
+// 모든 페이지가 함께 쓰는 것: 데이터 불러오기, 표기 규칙, 머리글, 상세 창.
+
+export const TIER = {
+  1: { label: '긴급', hint: '실제 악용 확인' },
+  2: { label: '높음', hint: 'Critical, 또는 High + 공격코드 공개' },
+  3: { label: '주의', hint: 'High, 또는 Medium + 공격코드 공개' },
+  4: { label: '보통', hint: 'Medium · Low' },
+  5: { label: '미평가', hint: '아직 점수 없음' },
+};
+export const TYPE = { priv: '권한 탈취', rce: '원격 코드 실행', data: '데이터 침해', auth: '인증 우회', dos: '서비스 거부' };
+const DAY = 864e5;
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const $ = (sel, root = document) => root.querySelector(sel);
+
+export async function loadJson(name) {
+  const res = await fetch(`data/${name}`, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+  return res.json();
+}
+
+// ---- 날짜 (모두 한국 시간 기준) ----
+export const kstDay = (t = Date.now()) => new Date((typeof t === 'number' ? t : Date.parse(t)) + 9 * 3600e3).toISOString().slice(0, 10);
+export const dayOffset = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+export const fmtDay = (day) => (day ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}` : '');
+export function fmtDateTime(iso) {
+  if (!iso) return '-';
+  const d = new Date(Date.parse(iso) + 9 * 3600e3).toISOString();
+  return `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${d.slice(11, 16)}`;
+}
+export function fmtLongDay(day) {
+  const d = new Date(`${day}T00:00:00Z`);
+  return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${'일월화수목금토'[d.getUTCDay()]})`;
+}
+
+// ---- 레코드 표기 ----
+export const vendorOf = (r) => r.kev?.vp?.[0] || r.pr?.[0]?.[0] || '';
+export function productOf(r) {
+  if (r.kev?.vp?.[0]) return r.kev.vp.filter(Boolean).join(' ');
+  const p = r.pr?.[0];
+  if (!p) return '';
+  return p[1] && p[0] && p[1].toLowerCase().startsWith(p[0].toLowerCase()) ? p[1] : p.filter(Boolean).join(' ');
+}
+// 제목이 없는 레코드는 설명의 첫 문장을 제목 대신 쓴다.
+const firstSentence = (d) => {
+  if (!d) return '';
+  const s = d.split(/(?<=[.!?])\s/)[0];
+  return s.length > 110 ? `${s.slice(0, 109)}…` : s;
+};
+export const titleOf = (r) => r.ko?.t || r.t || r.kev?.name || firstSentence(r.d) || productOf(r) || r.id;
+export const descOf = (r) => r.ko?.d || r.d || '';
+export const isNew = (r, now = Date.now()) => [r.seen, r.us].some((t) => t && now - Date.parse(t) < DAY);
+export const isWatch = (r, watchTypes) => (r.ty || []).some((t) => watchTypes.includes(t));
+export const scoreText = (r) => (r.s == null ? '–' : r.s.toFixed(1));
+
+export function badges(r, { withNew = true } = {}) {
+  const out = [];
+  if (withNew && isNew(r)) out.push('<span class="bd bd-new">신규</span>');
+  if (r.kev) out.push('<span class="bd bd-kev" title="CISA 실제 악용 목록(KEV) 등재">악용 확인</span>');
+  else if (r.e === 'active') out.push('<span class="bd bd-kev" title="CISA가 실제 악용 중으로 판정">악용 중</span>');
+  if (r.e === 'poc') out.push('<span class="bd bd-poc" title="공격코드(PoC)가 공개됨">공격코드 공개</span>');
+  if (r.kisa?.length) out.push('<span class="bd bd-kisa" title="KISA 보안공지 대상">KISA</span>');
+  return out.join('');
+}
+export const typeTags = (r, watchTypes = []) =>
+  (r.ty || []).map((t) => `<span class="ty${watchTypes.includes(t) ? ' ty-on' : ''}">${TYPE[t]}</span>`).join('');
+
+// 왜 이 등급인지 사람이 읽을 수 있는 문장으로
+export function tierReasons(r) {
+  const out = [];
+  if (r.kev) out.push(`CISA 실제 악용 목록(KEV)에 ${r.kev.d} 등재${r.kev.rw ? ' · 랜섬웨어 공격에 사용됨' : ''}`);
+  else if (r.e === 'active') out.push('CISA가 실제 악용 중으로 판정');
+  if (r.s != null) out.push(`CVSS ${r.s.toFixed(1)} (v${r.sv}${r.src && r.src !== 'CNA' ? `, ${r.src} 평가` : ''})`);
+  else out.push('아직 CVSS 점수가 없음');
+  if (r.e === 'poc') out.push('공격코드(PoC)가 공개됨');
+  return out;
+}
+
+// ---- 머리글 ----
+const NAV = [
+  ['index.html', '오늘'],
+  ['list.html?view=watch', '관심 유형'],
+  ['list.html?view=all', '전체 보기'],
+  ['list.html?view=unscored', '미평가'],
+  ['report.html', '보고서'],
+];
+export function renderHeader(active, meta) {
+  const el = $('#top');
+  const src = meta?.sources || {};
+  const names = { cve: 'CVE', kev: 'CISA', kisa: 'KISA' };
+  const dots = Object.keys(names)
+    .map((k) => `<span class="src ${src[k]?.ok ? 'ok' : 'bad'}" title="${names[k]} ${src[k]?.ok ? '정상 수집' : `수집 실패 (마지막 성공 ${fmtDateTime(src[k]?.lastOk)})`}"><i></i>${names[k]}</span>`)
+    .join('');
+  el.innerHTML = `
+    <a class="logo" href="index.html"><i></i>취약점 상황판</a>
+    <nav>${NAV.map(([href, label]) => `<a href="${href}"${label === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <div class="meta">${dots}<span>마지막 갱신 ${meta ? fmtDateTime(meta.updatedAt) : '-'}</span></div>`;
+}
+
+export function showError(err) {
+  console.error(err);
+  const main = $('main') || document.body;
+  main.innerHTML = `<div class="empty"><b>데이터를 불러오지 못했습니다.</b><br>아직 첫 수집이 끝나지 않았거나 일시적인 오류일 수 있습니다. 잠시 뒤 새로 고쳐 주세요.<br><small>${esc(err.message || err)}</small></div>`;
+}
+
+// ---- 상세 창 ----
+let drawer;
+export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
+  if (!drawer) {
+    drawer = document.createElement('div');
+    drawer.className = 'drawer-wrap';
+    drawer.innerHTML = '<div class="drawer-bg"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="취약점 상세"></aside>';
+    document.body.append(drawer);
+    drawer.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]') || e.target.classList.contains('drawer-bg')) closeDetail();
+      const copy = e.target.closest('[data-copy]');
+      if (copy) navigator.clipboard?.writeText(copy.dataset.copy).then(() => (copy.textContent = '복사됨'));
+    });
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && closeDetail());
+  }
+  const kisaRows = (r.kisa || [])
+    .map((id) => notices.get(id))
+    .filter(Boolean)
+    .map((n) => `<li><a href="https://www.boho.or.kr/kr/bbs/view.do?bbsId=B0000133&menuNo=205020&nttId=${n.id}" target="_blank" rel="noopener">${esc(n.title)}</a> <small>${n.date}</small></li>`)
+    .join('');
+  const prods = (r.pr || []).map((p) => `<li>${esc(p[1] && p[0] && p[1].toLowerCase().startsWith(p[0].toLowerCase()) ? p[1] : p.filter(Boolean).join(' '))}</li>`).join('');
+  const refs = (r.rf || []).map((u) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 70))}</a></li>`).join('');
+  const share = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}index.html#${r.id}`;
+  $('.drawer', drawer).innerHTML = `
+    <header><span class="tier t${r.tier}">${TIER[r.tier].label}</span><code>${r.id}</code>${badges(r)}<button data-close aria-label="닫기">✕</button></header>
+    <h2>${esc(titleOf(r))}</h2>
+    <div class="facts">
+      <div><b>${scoreText(r)}</b><span>CVSS</span></div>
+      <div><b>${esc(productOf(r) || '-')}</b><span>영향 제품</span></div>
+      <div><b>${r.p ? kstDay(r.p) : '-'}</b><span>공개일</span></div>
+    </div>
+    <h3>이 등급인 이유</h3><ul>${tierReasons(r).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${r.ty?.length ? `<h3>공격 유형</h3><p class="tys">${typeTags(r, watchTypes)}</p>` : ''}
+    <h3>설명</h3><p>${esc(descOf(r) || '설명이 아직 없습니다.')}</p>
+    ${r.ko?.d && r.d ? `<details><summary>원문 보기</summary><p>${esc(r.d)}</p></details>` : ''}
+    ${kisaRows ? `<h3>KISA 보안공지</h3><ul>${kisaRows}</ul>` : ''}
+    ${r.kev ? `<h3>CISA 실제 악용 목록</h3><ul><li>등재일 ${r.kev.d}${r.kev.due ? ` · 미 연방기관 조치 기한 ${r.kev.due}` : ''}</li></ul>` : ''}
+    ${prods ? `<h3>영향 제품${r.pn > r.pr.length ? ` (${r.pn}개 중 ${r.pr.length}개)` : ''}</h3><ul>${prods}</ul>` : ''}
+    <h3>자세히 보기</h3>
+    <ul><li><a href="https://www.cve.org/CVERecord?id=${r.id}" target="_blank" rel="noopener">cve.org 원문</a></li>
+    <li><a href="https://nvd.nist.gov/vuln/detail/${r.id}" target="_blank" rel="noopener">NVD 상세</a></li>${refs}</ul>
+    <footer><button class="btn" data-copy="${esc(share)}">이 취약점 링크 복사</button></footer>`;
+  drawer.classList.add('open');
+  $('.drawer', drawer).scrollTop = 0;
+  $('[data-close]', drawer).focus();
+}
+export function closeDetail() {
+  drawer?.classList.remove('open');
+  if (/^#CVE-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
