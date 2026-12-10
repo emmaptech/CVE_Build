@@ -243,10 +243,15 @@ async function translateTiers() {
   if (!out.enabled || !todo.length) return out;
 
   const translate = createTranslator(process.env.GEMINI_API_KEY, process.env.GEMINI_API_BASE ? { base: process.env.GEMINI_API_BASE } : {});
-  const gap = Number(process.env.GEMINI_GAP_MS ?? 4000); // 무료 한도의 분당 요청 수를 넘지 않도록 간격을 둔다.
-  let streak = 0;
-  for (const rec of todo.slice(0, cfg.translatePerRun || 30)) {
-    if (out.done || streak) await sleep(gap);
+  const scale = Number(process.env.GEMINI_WAIT_SCALE ?? 1); // 테스트에서 기다리는 시간을 줄이는 용도
+  const gap = 4000 * scale; // 무료 한도의 분당 요청 수를 넘지 않도록 간격을 둔다.
+  const deadline = Date.now() + 8 * 60000 * scale; // 번역 때문에 수집이 길어지지 않게 한다.
+  const queue = todo.slice(0, cfg.translatePerRun || 30);
+  let streak = 0; // 연달아 실패한 건수
+  let waits = 0; // 분당 한도 때문에 기다린 횟수
+  for (let i = 0; i < queue.length && Date.now() < deadline; i++) {
+    if (i) await sleep(gap);
+    const rec = queue[i];
     const src = sourceOf(rec);
     try {
       const { t, d, model } = await translate(src);
@@ -255,10 +260,19 @@ async function translateTiers() {
       out.done++;
       out.pending--;
       streak = 0;
+      delete out.error;
     } catch (e) {
-      out.error = e.code || 'fail';
-      // 키 문제와 한도 초과는 계속해도 같으므로 멈춘다. 그 밖의 오류는 세 번 연달아 나면 멈춘다.
-      if (e.code === 'key' || e.code === 'quota' || ++streak >= 3) break;
+      out.error = [e.code || 'fail', e.status, e.daily && 'daily'].filter(Boolean).join(' ');
+      log(`번역 실패 ${rec.id}: ${(e.tried || []).map((x) => [x.model, x.status, x.reason || x.code].filter(Boolean).join(' ')).join(' / ') || out.error}`);
+      if (e.code === 'key' || e.daily) break; // 키 문제와 하루 한도는 계속해도 같다.
+      if (e.code === 'quota' && waits < 4) {
+        // 분당 한도: 안내받은 시간(없으면 30초)만큼 쉬고 같은 건을 다시 한다.
+        waits++;
+        await sleep(Math.min(e.retryAfter || 30, 60) * 1000 * scale);
+        i--;
+        continue;
+      }
+      if (e.code === 'quota' || ++streak >= 3) break; // 그 밖의 오류는 세 번 연달아 나면 멈춘다.
     }
   }
   log(`번역 ${out.done}건, 남은 것 ${out.pending}건${out.error ? ` (오류: ${out.error})` : ''}`);

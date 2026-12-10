@@ -85,3 +85,25 @@ test('번역: 연결 실패는 network, 쓸 모델이 없으면 nomodel', async 
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ models: [] }), { status: 200 }));
   await assert.rejects(createTranslator('KEY')({ title: 'T' }), (e) => e.code === 'nomodel');
 });
+
+test('번역: 한 모델만 한도 초과이고 다른 모델이 다른 오류면 한도 초과를 대표 오류로 알린다', async (t) => {
+  const quota = { error: { status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] }, { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37.5s' }] } };
+  fake(t, (model) => (model.includes('lite') ? [429, quota] : [503, { error: { status: 'UNAVAILABLE', message: 'overloaded' } }]));
+  await assert.rejects(createTranslator('KEY')({ title: 'T' }), (e) => {
+    assert.deepEqual([e.code, e.status, e.retryAfter, e.daily], ['quota', 429, 38, undefined]);
+    assert.deepEqual(e.tried, [
+      { model: 'gemini-2.5-flash-lite', code: 'quota', status: 429, reason: 'RESOURCE_EXHAUSTED' },
+      { model: 'gemini-2.5-flash', code: 'http', status: 503, reason: 'UNAVAILABLE' },
+    ]);
+    return true;
+  });
+});
+
+test('번역: 모든 모델이 하루 한도일 때만 하루 한도로 알린다', async (t) => {
+  const daily = { error: { status: 'RESOURCE_EXHAUSTED', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } };
+  fake(t, () => [429, daily]);
+  await assert.rejects(createTranslator('KEY')({ title: 'T' }), (e) => e.code === 'quota' && e.daily === true && e.retryAfter === undefined);
+  t.mock.restoreAll();
+  fake(t, (model) => [429, model.includes('lite') ? daily : { error: { message: 'slow down' } }]);
+  await assert.rejects(createTranslator('KEY')({ title: 'T' }), (e) => e.code === 'quota' && e.daily === undefined);
+});

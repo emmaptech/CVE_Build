@@ -3,12 +3,23 @@ const DEFAULT_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 // code: 'network'(연결 실패) | 'key'(키 없음·잘못됨) | 'quota'(사용 한도) | 'http'(그 외 응답 오류)
 //       | 'nomodel'(쓸 모델 없음) | 'empty'(빈 결과) | 'parse'(결과 형식 오류)
+// status: HTTP 상태, reason: 제미나이가 준 오류 이름(예: RESOURCE_EXHAUSTED), retryAfter: 다시 해 보라는 시간(초),
+// daily: 하루 한도에 걸린 경우, tried: 모델별 시도 결과
 export class GeminiError extends Error {
-  constructor(code, status) {
+  constructor(code, status, extra = {}) {
     super(`gemini ${code}${status ? ` ${status}` : ''}`);
     this.code = code;
     this.status = status;
+    Object.assign(this, extra);
   }
+}
+
+// 한도 초과 응답에서 "언제 다시" 와 "하루 한도인지"를 읽는다. 형식이 달라도 오류 없이 빈 값을 돌려준다.
+function quotaInfo(error) {
+  const details = Array.isArray(error?.details) ? error.details : [];
+  const delay = details.map((d) => /^(\d+(?:\.\d+)?)s$/.exec(d?.retryDelay || '')?.[1]).find(Boolean);
+  const ids = details.flatMap((d) => (Array.isArray(d?.violations) ? d.violations : [])).map((v) => `${v?.quotaId || ''} ${v?.quotaMetric || ''}`);
+  return { retryAfter: delay ? Math.ceil(Number(delay)) : undefined, daily: ids.some((id) => /per_?day/i.test(id)) || undefined };
 }
 
 const SYSTEM = `너는 보안 취약점 정보를 영어에서 한국어로 옮기는 번역가다.
@@ -52,10 +63,11 @@ export function createTranslator(key, { base = DEFAULT_BASE, timeout = 60000 } =
       throw new GeminiError('network');
     }
     if (res.ok) return res.json();
-    const detail = (await res.json().catch(() => null))?.error?.message || '';
-    if (res.status === 401 || res.status === 403 || /api key/i.test(detail)) throw new GeminiError('key', res.status);
-    if (res.status === 429) throw new GeminiError('quota', res.status);
-    throw new GeminiError('http', res.status);
+    const error = (await res.json().catch(() => null))?.error;
+    const reason = typeof error?.status === 'string' ? error.status : undefined;
+    if (res.status === 401 || res.status === 403 || /api key/i.test(error?.message || '')) throw new GeminiError('key', res.status, { reason });
+    if (res.status === 429) throw new GeminiError('quota', res.status, { reason, ...quotaInfo(error) });
+    throw new GeminiError('http', res.status, { reason });
   }
 
   // 모델 이름이 바뀌어도 동작하도록, 쓸 수 있는 모델을 키로 직접 조회한다.
@@ -73,7 +85,7 @@ export function createTranslator(key, { base = DEFAULT_BASE, timeout = 60000 } =
       contents: [{ role: 'user', parts: [{ text: JSON.stringify({ title: source.title || '', description: source.description || '' }) }] }],
       generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
     };
-    let lastError;
+    const tried = [];
     for (const model of await available()) {
       try {
         const data = await call(`models/${model}:generateContent`, body);
@@ -88,11 +100,22 @@ export function createTranslator(key, { base = DEFAULT_BASE, timeout = 60000 } =
         if (!value.t && !value.d) throw new GeminiError('empty');
         return value;
       } catch (e) {
-        lastError = e instanceof GeminiError ? e : new GeminiError('parse');
+        const error = e instanceof GeminiError ? e : new GeminiError('parse');
+        error.model = model;
+        tried.push(error);
         // 키 문제는 다른 모델로 바꿔도 같으므로 바로 멈춘다. 한도·모델 문제는 다음 모델로 넘어간다.
-        if (lastError.code === 'key') break;
+        if (error.code === 'key') break;
       }
     }
-    throw lastError;
+    // 여러 모델이 실패했으면 키 문제, 한도 초과, 그 밖의 순서로 대표 오류를 고른다.
+    const main = tried.find((e) => e.code === 'key') || tried.find((e) => e.code === 'quota') || tried.at(-1);
+    main.tried = tried.map(({ model, code, status, reason }) => ({ model, code, status, reason }));
+    if (main.code === 'quota') {
+      // 모든 모델이 하루 한도일 때만 하루 한도로 본다. 기다릴 시간은 가장 짧은 것을 쓴다.
+      main.daily = tried.every((e) => e.code === 'quota' && e.daily) || undefined;
+      main.retryAfter = Math.min(...tried.filter((e) => e.code === 'quota').map((e) => e.retryAfter ?? Infinity));
+      if (!Number.isFinite(main.retryAfter)) main.retryAfter = undefined;
+    }
+    throw main;
   };
 }
