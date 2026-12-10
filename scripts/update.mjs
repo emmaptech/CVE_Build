@@ -242,7 +242,7 @@ async function translateTiers() {
   out.pending = todo.length;
   if (!out.enabled || !todo.length) return out;
 
-  const translate = createTranslator(process.env.GEMINI_API_KEY, process.env.GEMINI_API_BASE ? { base: process.env.GEMINI_API_BASE } : {});
+  const translate = createTranslator(process.env.GEMINI_API_KEY, { timeout: 30000, ...(process.env.GEMINI_API_BASE ? { base: process.env.GEMINI_API_BASE } : {}) });
   const scale = Number(process.env.GEMINI_WAIT_SCALE ?? 1); // 테스트에서 기다리는 시간을 줄이는 용도
   const gap = 4000 * scale; // 무료 한도의 분당 요청 수를 넘지 않도록 간격을 둔다.
   const deadline = Date.now() + 8 * 60000 * scale; // 번역 때문에 수집이 길어지지 않게 한다.
@@ -272,7 +272,10 @@ async function translateTiers() {
         i--;
         continue;
       }
-      if (e.code === 'quota' || ++streak >= 3) break; // 그 밖의 오류는 세 번 연달아 나면 멈춘다.
+      // 그 밖의 오류(제미나이 과부하 503 등)는 흔히 잠깐이다. 이 건은 다음 실행으로 넘기고 조금 쉬었다가 다음 건을 한다.
+      // 다섯 번 연달아 실패하면 이번 실행에서는 그만한다.
+      if (e.code === 'quota' || ++streak >= 5) break;
+      await sleep(10000 * scale);
     }
   }
   log(`번역 ${out.done}건, 남은 것 ${out.pending}건${out.error ? ` (오류: ${out.error})` : ''}`);
