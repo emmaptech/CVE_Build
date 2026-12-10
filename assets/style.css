@@ -53,7 +53,9 @@ code { font-family: var(--mono); }
 .grid { display: grid; grid-template-columns: 300px minmax(420px, 1fr) minmax(360px, 440px); gap: 16px; align-items: start; }
 .grid > * { min-width: 0; }
 .col-left { display: flex; flex-direction: column; gap: 16px; }
-@media (min-width: 1181px) { .grid { height: calc(100vh - 56px - 32px); min-height: 640px; } .grid > * { height: 100%; } .feed { overflow-y: auto; } }
+/* 넓은 화면: 한 화면 높이에 맞추되, 왼쪽 카드가 그보다 길면 줄 높이가 따라 늘어난다(고정 높이면 아래 KISA 공지를 덮는다).
+   레이더와 목록은 줄 높이를 정하는 데 끼지 않고(contain: size) 정해진 높이를 채우기만 한다. */
+@media (min-width: 1181px) { .grid { min-height: calc(100vh - 56px - 32px); align-items: stretch; } .radar, .feed { contain: size; } .feed { overflow-y: auto; } }
 @media (max-width: 1180px) { .grid { grid-template-columns: 1fr 1fr; } .radar { grid-column: 1 / -1; order: -1; } }
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } .dash { padding: 12px; } .top { padding: 8px 12px; } }
 
