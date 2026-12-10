@@ -38,9 +38,19 @@ async function init() {
 const visible = (r) => (!state.watchOnly || isWatch(r, watchTypes)) && (!state.type || r.ty.includes(state.type));
 
 function refresh() {
+  // 카드와 목록을 통째로 다시 그리므로, 누른 버튼이 무엇이었는지 기억했다가 같은 버튼에 초점을 돌려준다.
+  const active = document.activeElement?.closest?.('#watch [data-act], #feed [data-act]');
+  const was = active && { box: active.closest('#watch, #feed').id, ...active.dataset };
   renderWatch();
   renderRadar();
   renderFeed();
+  if (was) {
+    const box = $(`#${was.box}`);
+    const same = `[data-act="${was.act}"]${was.type ? `[data-type="${was.type}"]` : ''}${was.tier ? `[data-tier="${was.tier}"]` : ''}`;
+    // '더 보기'는 누르면 사라지므로 새로 펼쳐진 첫 줄로 옮긴다.
+    const next = $(same, box) || (was.act === 'more' && $(`.rows[data-tier="${was.tier}"] .row:nth-child(11)`, box));
+    next?.focus({ preventScroll: true });
+  }
   const q = new URLSearchParams();
   if (state.watchOnly) q.set('watch', '1');
   if (state.type) q.set('type', state.type);
@@ -229,7 +239,7 @@ function renderFeed() {
       }
       const limit = state.expanded.has(t) ? rows.length : 10;
       const more = rows.length > limit ? `<button class="more" data-act="more" data-tier="${t}">${TIER[t].label} ${rows.length - limit}건 더 보기</button>` : '';
-      return `${head}<div class="rows">${rows.slice(0, limit).map(row).join('')}${more}</div>`;
+      return `${head}<div class="rows" data-tier="${t}">${rows.slice(0, limit).map(row).join('')}${more}</div>`;
     })
     .join('');
 

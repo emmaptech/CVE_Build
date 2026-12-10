@@ -12,9 +12,16 @@ body.report { background: #e9e5db; }
 .strip .acts { margin-left: auto; display: flex; gap: 8px; }
 .pill { border: 1px solid #17171a; border-radius: 999px; padding: 3px 13px; font-size: 12px; font-weight: 600; background: none; color: #17171a; text-decoration: none !important; }
 .pill.dark { background: #17171a; color: #fff; }
-.paper .level { margin: 12px 0 0; padding: 8px 12px; background: #ece7da; border-left: 4px solid #17171a; font-size: 13.5px; }
+.today { margin: 12px 0 0; padding: 8px 12px; background: #ece7da; border-left: 4px solid #17171a; font-size: 13.5px; }
 .main { display: grid; grid-template-columns: 1.55fr 1fr; gap: 34px; padding: 20px 0 18px; border-bottom: 1px solid #17171a; }
+.main > *, .cols > * { min-width: 0; }
 .paper [data-id] { cursor: pointer; }
+.paper :focus-visible { outline-color: #17171a; }
+.paper a.open { text-decoration: none; }
+/* .t가 넘치는 글자를 자르면서 링크 테두리도 잘라내므로, 초점 테두리는 줄 전체에 그린다. */
+.li .t a.open:focus-visible { outline: none; }
+.li:has(a.open:focus-visible) { outline: 2px solid #17171a; outline-offset: 1px; }
+.paper [data-id]:hover a.open, .paper a.open:focus-visible { text-decoration: underline; text-decoration-color: currentColor; }
 .kick { font-size: 12px; font-weight: 800; color: #b3282a; letter-spacing: .04em; margin: 0 0 8px; }
 .kick span { color: #fff; padding: 2px 8px; border-radius: 3px; margin-right: 8px; }
 .k1 { background: #dc3c3d; } .k2 { background: #c9571f; } .k3 { background: #8a6a00; } .k4 { background: #3d6aa8; }
@@ -40,9 +47,27 @@ h4.full { margin-top: 26px; }
 .paper th:first-child, .paper td:first-child, .paper td:nth-child(5) { white-space: nowrap; }
 .paper td { padding: 5px 8px 5px 0; border-bottom: 1px solid #dcd7ca; vertical-align: top; } .paper td.mono { font-family: var(--mono); white-space: nowrap; }
 .paper .foot { margin: 18px 0 0; font-size: 11.5px; color: #6b6b72; }
+/* 좁은 화면: 표의 한 줄을 카드 한 장으로 바꿔 가로로 넘치지 않게 한다. 인쇄는 폭이 좁아도 표 그대로 둔다. */
+@media screen and (max-width: 860px) {
+  .paper table, .paper tbody { display: block; }
+  .paper thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .paper tbody tr { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid #dcd7ca; }
+  .paper td { display: block; padding: 0; border: 0; min-width: 0; }
+  .paper td:empty { display: none; }
+  .paper td:nth-child(1) { grid-area: 1 / 1; font-weight: 800; }
+  .paper td:nth-child(2) { grid-area: 1 / 2; }
+  .paper td:nth-child(5) { grid-area: 1 / 3; justify-self: end; font-weight: 800; }
+  .paper td:nth-child(5)::before { content: 'CVSS '; font-weight: 400; color: #6b6b72; }
+  .paper td:nth-child(3) { grid-area: 2 / 1 / auto / -1; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .paper td:nth-child(4) { grid-area: 3 / 1 / auto / -1; color: #55555c; }
+  .paper td:nth-child(6) { grid-area: 4 / 1 / auto / -1; color: #55555c; }
+}
 @media (max-width: 860px) { .paper { padding: 18px 16px; margin: 0; } .main, .cols { grid-template-columns: 1fr; gap: 18px; } .mast { display: block; } .mast p { text-align: left; margin-top: 6px; } .mast h1 { font-size: 32px; } .lead h2 { font-size: 28px; } }
 @media print {
   body.report { background: #fff; } .top, .strip .acts, .drawer-wrap { display: none !important; }
+  /* 배경색을 빼고 인쇄하는 설정에서도 등급 딱지와 색 점이 그대로 찍히게 한다. */
+  .kick span, .strip i, .today { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .paper a.open { text-decoration: none !important; }
   .paper { box-shadow: none; margin: 0; max-width: none; padding: 0; background: #fff; }
   .paper tr, .li, .subs article { break-inside: avoid; }
 }

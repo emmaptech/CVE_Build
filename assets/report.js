@@ -27,6 +27,8 @@ async function init() {
   const kicker = (r) => `<p class="kick"><span class="k${r.tier}">${TIER[r.tier].label}</span>${r.tier === 1 ? '실제 악용 확인 · ' : ''}${r.id} · CVSS ${scoreText(r)}</p>`;
   const noticeLink = (n) => `<a href="https://www.boho.or.kr/kr/bbs/view.do?bbsId=B0000133&menuNo=205020&nttId=${n.id}" target="_blank" rel="noopener">${esc(n.title)}</a>`;
   const oldest = meta.days.at(-1)?.date || date;
+  // 제목은 실제 링크라서 키보드로도 닿는다. 그냥 누르면 상세 창이 열리고, 새 탭으로 열면 메인 화면의 같은 취약점으로 간다.
+  const open = (r) => `<a class="open" href="index.html#${r.id}">${esc(titleOf(r))}</a>`;
 
   $('#paper').innerHTML = `
     <div class="mast"><h1>취약점 일일 브리핑</h1><p>${fmtLongDay(date)}<br>CVE · CISA KEV · KISA 보안공지 종합</p></div>
@@ -40,19 +42,19 @@ async function init() {
         <button class="pill" data-act="copy">링크 복사</button><button class="pill dark" data-act="print">인쇄 · PDF 저장</button>
       </span>
     </div>
-    ${date === today ? `<p class="level">오늘의 위협 수준 <b>${meta.threat.label}</b> — ${esc(meta.threat.reason)} <span class="dim">KISA 공식 경보단계: ${meta.kisaAlert ? esc(meta.kisaAlert.label) : '확인 불가'}</span></p>` : ''}
+    ${date === today ? `<p class="today">오늘의 위협 수준 <b>${meta.threat.label}</b> — ${esc(meta.threat.reason)} <span class="dim">KISA 공식 경보단계: ${meta.kisaAlert ? esc(meta.kisaAlert.label) : '확인 불가'}</span></p>` : ''}
     ${
       lead
         ? `<div class="main">
-        <article class="lead" data-id="${lead.id}">${kicker(lead)}<h2>${esc(titleOf(lead))}</h2><p>${esc(descOf(lead).slice(0, 320))}</p>
+        <article class="lead" data-id="${lead.id}">${kicker(lead)}<h2>${open(lead)}</h2><p>${esc(descOf(lead).slice(0, 320))}</p>
           <dl><div><dt>영향 제품</dt><dd>${esc(productOf(lead) || '-')}</dd></div><div><dt>공격 유형</dt><dd>${(lead.ty || []).map((t) => TYPE[t]).join(', ') || '-'}</dd></div><div><dt>공개일</dt><dd>${kstDay(lead.p)}</dd></div></dl></article>
-        <div class="subs">${subs.map((r) => `<article data-id="${r.id}">${kicker(r)}<h3>${esc(titleOf(r))}</h3><p>${esc(descOf(r))}</p></article>`).join('')}</div>
+        <div class="subs">${subs.map((r) => `<article data-id="${r.id}">${kicker(r)}<h3>${open(r)}</h3><p>${esc(descOf(r))}</p></article>`).join('')}</div>
       </div>`
         : '<p class="none">이날 KISA나 CISA가 새로 다룬 취약점이 없습니다.</p>'
     }
     <div class="cols">
       <section><h4>이어서 볼 것<span>${rest.length}건</span></h4>
-        ${rest.map((r, i) => `<div class="li" data-id="${r.id}"><span class="no">${i + 1}</span><span class="tier t${r.tier}">${TIER[r.tier].label}</span><span class="s">${scoreText(r)}</span><span class="t">${esc(titleOf(r))}<small>${r.id}</small></span></div>`).join('') || '<p class="dim">없음</p>'}
+        ${rest.map((r, i) => `<div class="li" data-id="${r.id}"><span class="no">${i + 1}</span><span class="tier t${r.tier}">${TIER[r.tier].label}</span><span class="s">${scoreText(r)}</span><span class="t">${open(r)}<small>${r.id}</small></span></div>`).join('') || '<p class="dim">없음</p>'}
         ${items.length > rest.length + 3 ? `<p class="dim">외 ${items.length - rest.length - 3}건은 아래 전체 목록 참고</p>` : ''}</section>
       <section><h4>KISA 보안공지<span>${dayNotices.length}건</span></h4>
         ${dayNotices.map((n) => `<div class="nl">${n.special ? '<b class="sp">특별</b> ' : ''}${noticeLink(n)}${n.cves.length ? `<small>CVE ${n.cves.length.toLocaleString()}건</small>` : ''}</div>`).join('') || '<p class="dim">이날 올라온 공지가 없습니다.</p>'}</section>
@@ -64,8 +66,8 @@ async function init() {
     ${
       items.length
         ? `<h4 class="full">전체 목록<span>${items.length}건</span></h4>
-      <table><thead><tr><th>등급</th><th>CVE</th><th>제목</th><th>제품</th><th>CVSS</th><th>공격 유형</th></tr></thead><tbody>
-      ${items.map((r) => `<tr data-id="${r.id}"><td>${TIER[r.tier].label}</td><td class="mono">${r.id}</td><td>${esc(titleOf(r))}</td><td>${esc(productOf(r))}</td><td>${scoreText(r)}</td><td>${(r.ty || []).map((t) => TYPE[t]).join(', ')}</td></tr>`).join('')}
+      <table role="table"><thead role="rowgroup"><tr role="row">${['등급', 'CVE', '제목', '제품', 'CVSS', '공격 유형'].map((h) => `<th role="columnheader">${h}</th>`).join('')}</tr></thead><tbody role="rowgroup">
+      ${items.map((r) => `<tr role="row" data-id="${r.id}">${[TIER[r.tier].label, r.id, open(r), esc(productOf(r)), scoreText(r), (r.ty || []).map((t) => TYPE[t]).join(', ')].map((v, i) => `<td role="cell"${i === 1 ? ' class="mono"' : ''}>${v}</td>`).join('')}</tr>`).join('')}
       </tbody></table>`
         : ''
     }
@@ -78,8 +80,12 @@ async function init() {
       const url = `${location.origin}${location.pathname}?date=${date}`;
       return navigator.clipboard?.writeText(url).then(() => (e.target.textContent = '복사됨'));
     }
-    if (e.target.closest('a')) return;
+    const link = e.target.closest('a');
+    // 다른 링크와, 새 탭·새 창으로 여는 누름은 브라우저에 맡긴다.
+    if (link && (!link.classList.contains('open') || e.metaKey || e.ctrlKey || e.shiftKey)) return;
     const r = items.find((x) => x.id === e.target.closest('[data-id]')?.dataset.id);
-    if (r) openDetail(r, { notices, watchTypes });
+    if (!r) return;
+    e.preventDefault();
+    openDetail(r, { notices, watchTypes });
   });
 }

@@ -104,7 +104,16 @@ export function showError(err) {
 }
 
 // ---- 상세 창 ----
+// 열려 있는 동안 뒤 화면은 비활성화(inert)해서 초점과 스크롤이 창 밖으로 나가지 않게 하고, 닫으면 열었던 항목으로 초점을 돌려준다.
 let drawer;
+let opener = null;
+function lockBackground(on) {
+  for (const el of document.body.children) if (el !== drawer) el.inert = on;
+  const root = document.documentElement;
+  const gap = innerWidth - root.clientWidth; // 스크롤 막대가 사라지며 화면이 밀리지 않게 그 폭만큼 채운다
+  root.style.overflow = on ? 'hidden' : '';
+  root.style.paddingRight = on && gap > 0 ? `${gap}px` : '';
+}
 export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
   if (!drawer) {
     drawer = document.createElement('div');
@@ -116,7 +125,17 @@ export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
       const copy = e.target.closest('[data-copy]');
       if (copy) navigator.clipboard?.writeText(copy.dataset.copy).then(() => (copy.textContent = '복사됨'));
     });
-    document.addEventListener('keydown', (e) => e.key === 'Escape' && closeDetail());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') return closeDetail();
+      if (e.key !== 'Tab' || !drawer.classList.contains('open')) return;
+      // 창의 끝에서 Tab을 누르면 브라우저 주소창으로 나가지 않고 창의 처음으로 돌아온다.
+      const stops = [...drawer.querySelectorAll('a[href], button, summary')];
+      const edge = e.shiftKey ? stops[0] : stops.at(-1);
+      if (document.activeElement === edge || !drawer.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? stops.at(-1) : stops[0]).focus();
+      }
+    });
   }
   const kisaRows = (r.kisa || [])
     .map((id) => notices.get(id))
@@ -145,11 +164,20 @@ export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
     <ul><li><a href="https://www.cve.org/CVERecord?id=${r.id}" target="_blank" rel="noopener">cve.org 원문</a></li>
     <li><a href="https://nvd.nist.gov/vuln/detail/${r.id}" target="_blank" rel="noopener">NVD 상세</a></li>${refs}</ul>
     <footer><button class="btn" data-copy="${esc(share)}">이 취약점 링크 복사</button></footer>`;
-  drawer.classList.add('open');
+  if (!drawer.classList.contains('open')) {
+    opener = document.activeElement;
+    lockBackground(true);
+    drawer.classList.add('open');
+  }
   $('.drawer', drawer).scrollTop = 0;
   $('[data-close]', drawer).focus();
 }
 export function closeDetail() {
-  drawer?.classList.remove('open');
+  if (drawer?.classList.contains('open')) {
+    drawer.classList.remove('open');
+    lockBackground(false);
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    opener = null;
+  }
   if (/^#CVE-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 }
