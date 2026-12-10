@@ -27,6 +27,7 @@ async function init() {
   refresh();
 
   document.addEventListener('click', onClick);
+  document.addEventListener('cve-translated', renderFeed); // 번역한 제목을 목록에도 반영
   const open = () => {
     const r = byId.get(location.hash.slice(1));
     if (r) openDetail(r, { notices, watchTypes });

@@ -1,5 +1,7 @@
 // 모든 페이지가 함께 쓰는 것: 데이터 불러오기, 표기 규칙, 머리글, 상세 창.
 
+import { cached, getKey, setKey, translateRecord } from './translate.js';
+
 export const TIER = {
   1: { label: '긴급', hint: '실제 악용 확인' },
   2: { label: '높음', hint: 'Critical, 또는 High + 공격코드 공개' },
@@ -47,8 +49,11 @@ const firstSentence = (d) => {
   const s = d.split(/(?<=[.!?])\s/)[0];
   return s.length > 110 ? `${s.slice(0, 109)}…` : s;
 };
-export const titleOf = (r) => r.ko?.t || r.t || r.kev?.name || firstSentence(r.d) || productOf(r) || r.id;
-export const descOf = (r) => r.ko?.d || r.d || '';
+// 한글 번역: 데이터에 들어 있는 것(ko)이 있으면 그것을, 없으면 이 브라우저에서 번역해 둔 것을 쓴다.
+export const koOf = (r) => r.ko || cached(r.id);
+const originalTitle = (r) => r.t || r.kev?.name || firstSentence(r.d) || productOf(r) || r.id;
+export const titleOf = (r) => koOf(r)?.t || originalTitle(r);
+export const descOf = (r) => koOf(r)?.d || r.d || '';
 export const isNew = (r, now = Date.now()) => [r.seen, r.us].some((t) => t && now - Date.parse(t) < DAY);
 export const isWatch = (r, watchTypes) => (r.ty || []).some((t) => watchTypes.includes(t));
 export const scoreText = (r) => (r.s == null ? '–' : r.s.toFixed(1));
@@ -105,19 +110,74 @@ export function showError(err) {
 
 // ---- 상세 창 ----
 let drawer;
-export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
+const view = { r: null, ctx: null, original: false, busy: false, askKey: false, error: '' };
+
+export function openDetail(r, ctx = {}) {
+  if (!r) return;
   if (!drawer) {
     drawer = document.createElement('div');
     drawer.className = 'drawer-wrap';
     drawer.innerHTML = '<div class="drawer-bg"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="취약점 상세"></aside>';
     document.body.append(drawer);
-    drawer.addEventListener('click', (e) => {
-      if (e.target.closest('[data-close]') || e.target.classList.contains('drawer-bg')) closeDetail();
-      const copy = e.target.closest('[data-copy]');
-      if (copy) navigator.clipboard?.writeText(copy.dataset.copy).then(() => (copy.textContent = '복사됨'));
+    drawer.addEventListener('click', onDrawerClick);
+    drawer.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const key = e.target.elements.key.value.trim();
+      if (!key) return;
+      setKey(key);
+      view.askKey = false;
+      runTranslate();
     });
     document.addEventListener('keydown', (e) => e.key === 'Escape' && closeDetail());
   }
+  Object.assign(view, { r, ctx: { notices: new Map(), watchTypes: [], ...ctx }, original: false, busy: false, askKey: false, error: '' });
+  renderDetail();
+  drawer.classList.add('open');
+  $('.drawer', drawer).scrollTop = 0;
+  $('[data-close]', drawer).focus();
+}
+
+function onDrawerClick(e) {
+  if (e.target.closest('[data-close]') || e.target.classList.contains('drawer-bg')) return closeDetail();
+  const copy = e.target.closest('[data-copy]');
+  if (copy) return navigator.clipboard?.writeText(copy.dataset.copy).then(() => (copy.textContent = '복사됨'));
+  const act = e.target.closest('[data-tr]')?.dataset.tr;
+  if (act === 'go') runTranslate();
+  if (act === 'toggle') (view.original = !view.original), renderDetail();
+  if (act === 'forget') setKey(null), (view.error = ''), renderDetail();
+}
+
+async function runTranslate() {
+  if (view.busy) return;
+  if (!getKey()) {
+    view.askKey = true;
+    view.error = '';
+    renderDetail();
+    return $('.keybox input', drawer)?.focus();
+  }
+  const r = view.r;
+  view.busy = true;
+  view.error = '';
+  renderDetail();
+  try {
+    await translateRecord(r);
+    document.dispatchEvent(new CustomEvent('cve-translated', { detail: r.id }));
+  } catch (err) {
+    if (view.r === r) {
+      view.error = err.message || '번역에 실패했습니다.';
+      if (err.code === 'key') (view.askKey = true), setKey(null);
+    }
+  }
+  if (view.r !== r) return;
+  view.busy = false;
+  renderDetail();
+}
+
+function renderDetail() {
+  const { r, ctx } = view;
+  const { notices, watchTypes } = ctx;
+  const ko = koOf(r);
+  const showKo = ko && !view.original;
   const kisaRows = (r.kisa || [])
     .map((id) => notices.get(id))
     .filter(Boolean)
@@ -126,9 +186,19 @@ export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
   const prods = (r.pr || []).map((p) => `<li>${esc(p[1] && p[0] && p[1].toLowerCase().startsWith(p[0].toLowerCase()) ? p[1] : p.filter(Boolean).join(' '))}</li>`).join('');
   const refs = (r.rf || []).map((u) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 70))}</a></li>`).join('');
   const share = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}index.html#${r.id}`;
+
+  // 번역 버튼: 번역이 없으면 '한글로 번역', 있으면 원문과 번갈아 보기
+  const trButton = ko
+    ? `<button class="btn sm" data-tr="toggle">${showKo ? '원문 보기' : '번역 보기'}</button>`
+    : `<button class="btn sm" data-tr="go"${view.busy ? ' disabled' : ''}>${view.busy ? '번역 중…' : '한글로 번역'}</button>`;
+  const keyBox = view.askKey
+    ? `<form class="keybox"><p>번역에는 Google 제미나이 API 키가 필요합니다. 키는 이 브라우저에만 저장되고, 번역할 때 Google로만 전송됩니다. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">무료 키 발급</a></p>
+        <div><input type="password" name="key" placeholder="제미나이 API 키" autocomplete="off" aria-label="제미나이 API 키" required><button class="btn">저장하고 번역</button></div></form>`
+    : '';
+
   $('.drawer', drawer).innerHTML = `
     <header><span class="tier t${r.tier}">${TIER[r.tier].label}</span><code>${r.id}</code>${badges(r)}<button data-close aria-label="닫기">✕</button></header>
-    <h2>${esc(titleOf(r))}</h2>
+    <h2>${esc(showKo && ko.t ? ko.t : originalTitle(r))}</h2>
     <div class="facts">
       <div><b>${scoreText(r)}</b><span>CVSS</span></div>
       <div><b>${esc(productOf(r) || '-')}</b><span>영향 제품</span></div>
@@ -136,20 +206,20 @@ export function openDetail(r, { notices = new Map(), watchTypes = [] } = {}) {
     </div>
     <h3>이 등급인 이유</h3><ul>${tierReasons(r).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     ${r.ty?.length ? `<h3>공격 유형</h3><p class="tys">${typeTags(r, watchTypes)}</p>` : ''}
-    <h3>설명</h3><p>${esc(descOf(r) || '설명이 아직 없습니다.')}</p>
-    ${r.ko?.d && r.d ? `<details><summary>원문 보기</summary><p>${esc(r.d)}</p></details>` : ''}
+    <h3 class="with-btn">설명${showKo ? ' <small>제미나이 번역 · 원문과 다를 수 있음</small>' : ''}${trButton}</h3>
+    ${view.error ? `<p class="tr-error" role="alert">${esc(view.error)}</p>` : ''}${keyBox}
+    <p>${esc((showKo && ko.d ? ko.d : r.d) || '설명이 아직 없습니다.')}</p>
     ${kisaRows ? `<h3>KISA 보안공지</h3><ul>${kisaRows}</ul>` : ''}
     ${r.kev ? `<h3>CISA 실제 악용 목록</h3><ul><li>등재일 ${r.kev.d}${r.kev.due ? ` · 미 연방기관 조치 기한 ${r.kev.due}` : ''}</li></ul>` : ''}
     ${prods ? `<h3>영향 제품${r.pn > r.pr.length ? ` (${r.pn}개 중 ${r.pr.length}개)` : ''}</h3><ul>${prods}</ul>` : ''}
     <h3>자세히 보기</h3>
     <ul><li><a href="https://www.cve.org/CVERecord?id=${r.id}" target="_blank" rel="noopener">cve.org 원문</a></li>
     <li><a href="https://nvd.nist.gov/vuln/detail/${r.id}" target="_blank" rel="noopener">NVD 상세</a></li>${refs}</ul>
-    <footer><button class="btn" data-copy="${esc(share)}">이 취약점 링크 복사</button></footer>`;
-  drawer.classList.add('open');
-  $('.drawer', drawer).scrollTop = 0;
-  $('[data-close]', drawer).focus();
+    <footer><button class="btn" data-copy="${esc(share)}">이 취약점 링크 복사</button>${getKey() ? '<button class="linkish" data-tr="forget">저장된 번역 키 지우기</button>' : ''}</footer>`;
 }
+
 export function closeDetail() {
   drawer?.classList.remove('open');
+  view.r = null;
   if (/^#CVE-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 }
