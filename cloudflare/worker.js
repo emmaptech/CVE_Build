@@ -64,7 +64,7 @@ function html(page, status = 200) {
       // no-referrer로 하면 브라우저가 로그인 양식을 보낼 때 Origin을 null로 보내 아래의 출처 검사에 걸린다.
       'referrer-policy': 'same-origin',
       'x-frame-options': 'DENY',
-      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline' ${new URL(SITE).origin}; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
     },
   });
 }
@@ -122,57 +122,45 @@ export default {
 };
 
 // ---------- 화면 ----------
+// 모양은 상황판의 스타일(assets/style.css)을 그대로 불러 쓴다. 여기에는 관리 화면에만 있는 것만 적는다.
 const STYLE = `
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, 'Malgun Gothic', sans-serif; color: #1c2430; background: #f4f6f9; }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: #16202e; color: #fff; }
-  header h1 { margin: 0 auto 0 0; font-size: 17px; }
-  header a { color: #cfe0ff; }
-  main { max-width: 920px; margin: 0 auto; padding: 20px; }
-  button { font: inherit; padding: 7px 14px; border: 1px solid #b9c2cf; border-radius: 6px; background: #fff; cursor: pointer; }
-  button:disabled { opacity: 0.5; cursor: default; }
-  #save { background: #1f5fd0; border-color: #1f5fd0; color: #fff; font-weight: 600; }
-  input[type=search], input[type=text], input[type=password] { font: inherit; padding: 7px 10px; border: 1px solid #b9c2cf; border-radius: 6px; }
-  .lead { margin: 0 0 14px; color: #4a5568; }
-  .bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; background: #f4f6f9; }
-  .bar input[type=search] { flex: 1 1 220px; }
-  #count { margin-left: auto; color: #4a5568; }
-  #status { min-height: 1.5em; margin: 4px 0; color: #17703a; }
-  #status.bad, .error { color: #b3261e; }
-  h2 { margin: 18px 0 6px; font-size: 14px; color: #4a5568; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #dde3ea; border-radius: 6px; background: #fff; margin-bottom: 4px; cursor: pointer; }
-  .row.off { background: #eceff3; }
-  .row.off b { text-decoration: line-through; color: #6b7684; }
-  .tier { flex: none; min-width: 38px; padding: 1px 6px; border-radius: 4px; font-size: 12px; text-align: center; color: #fff; background: #6b7684; }
-  .t1 { background: #c62828; } .t2 { background: #e65100; } .t3 { background: #b58900; } .t4 { background: #4a6fa5; }
-  .tt { min-width: 0; }
-  .tt b { display: block; font-weight: 600; overflow-wrap: anywhere; }
-  .tt small { color: #6b7684; }
-  .empty { color: #6b7684; }
-  .login { max-width: 340px; margin: 12vh auto; padding: 28px; background: #fff; border: 1px solid #dde3ea; border-radius: 10px; }
-  .login h1 { margin: 0 0 18px; font-size: 18px; }
-  .login label { display: block; margin-bottom: 12px; }
-  .login input { display: block; width: 100%; margin-top: 4px; }
-  .login button { width: 100%; background: #1f5fd0; border-color: #1f5fd0; color: #fff; font-weight: 600; }
+  body { background: #0b0d10; color: #eceef1; }
+  .top .meta form { margin: 0; }
+  .listpage { max-width: 980px; }
+  .list-bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0; }
+  #status { font-size: 13px; color: var(--ok); } #status.bad, .err { color: var(--t1-ink); }
+  .sec i.t1 { background: var(--t1); } .sec i.t2 { background: var(--t2); } .sec i.t3 { background: var(--t3); } .sec i.t4 { background: var(--t4); } .sec i.t5 { background: var(--t5); }
+  .row.pick { grid-template-columns: 18px 34px 1fr; align-items: center; cursor: pointer; }
+  .row.pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
+  .row.pick.off .sc { opacity: .35; } .row.pick.off .tt > b { color: var(--ink-3); text-decoration: line-through; }
+  .login { width: calc(100% - 24px); max-width: 360px; margin: 14vh auto 0; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .login .f input { width: 100%; } .login .btn { padding: 8px; } .login .err { margin: 0; font-size: 13px; }
 `;
 
-const shell = (body) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>취약점 상황판 관리</title><style>${STYLE}</style></head><body>${body}</body></html>`;
+const shell = (body) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>취약점 상황판 관리</title><link rel="stylesheet" href="${SITE}/assets/style.css"><style>${STYLE}</style></head><body>${body}</body></html>`;
 
 const loginPage = (error = '') => () =>
-  shell(`<form class="login" method="post" action="/login">
-    <h1>취약점 상황판 관리</h1>
-    ${error ? `<p class="error" role="alert">${error}</p>` : ''}
-    <label>아이디<input type="text" name="user" autocomplete="username" required autofocus></label>
-    <label>비밀번호<input type="password" name="password" autocomplete="current-password" required></label>
-    <button>로그인</button>
+  shell(`<form class="card login" method="post" action="/login">
+    <span class="logo"><i></i>취약점 상황판 관리</span>
+    ${error ? `<p class="err" role="alert">${error}</p>` : ''}
+    <label class="f"><span>아이디</span><input type="text" name="user" autocomplete="username" required autofocus></label>
+    <label class="f"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn on">로그인</button>
   </form>`);
 
+// 상황판 머리글(assets/common.js의 NAV)과 같은 메뉴. 누르면 공개 사이트로 간다.
+const NAV = [['index.html', '오늘'], ['list.html?view=watch', '관심 유형'], ['list.html?view=all', '전체 보기'], ['list.html?view=unscored', '미평가'], ['report.html', '보고서']];
+
 const adminPage = (nonce) =>
-  shell(`<header><h1>취약점 상황판 관리</h1><a href="${SITE}/" target="_blank" rel="noopener">사이트 보기</a><form method="post" action="/logout"><button>로그아웃</button></form></header>
-  <main>
-    <p class="lead">메인 화면(최근 <span id="days">7</span>일)에 올라온 취약점입니다. 숨길 것에 체크하고 저장하면 메인 화면과 일일 보고서에서 빠집니다. 전체 보기에는 그대로 남고, 체크를 풀고 저장하면 다시 보입니다.</p>
-    <div class="bar"><input id="q" type="search" placeholder="CVE 번호·제목·제품 검색" aria-label="검색"><label><input id="only" type="checkbox"> 숨긴 것만</label><span id="count"></span><button id="save" disabled>저장</button></div>
-    <p id="status" role="status">불러오는 중…</p>
+  shell(`<header class="top">
+    <a class="logo" href="${SITE}/"><i></i>취약점 상황판</a>
+    <nav>${NAV.map(([href, label]) => `<a href="${SITE}/${href}">${label}</a>`).join('')}<a class="on" aria-current="page" href="/">관리</a></nav>
+    <div class="meta"><form method="post" action="/logout"><button class="btn">로그아웃</button></form></div>
+  </header>
+  <main class="listpage">
+    <div class="list-head"><h1>메인 목록 관리</h1><p>메인 화면(최근 <span id="days">7</span>일)에 올라온 취약점입니다. 숨길 것에 체크하고 저장하면 메인 화면과 일일 보고서에서 빠집니다. 전체 보기에는 그대로 남고, 체크를 풀고 저장하면 다시 보입니다.</p></div>
+    <div class="filters"><label class="f grow"><span>검색</span><input id="q" type="search" placeholder="CVE 번호 · 제목 · 제품"></label><button class="chip" id="only" aria-pressed="false">숨긴 것만</button></div>
+    <div class="list-bar"><b id="total"></b><span class="of" id="count"></span><span id="status" role="status">불러오는 중…</span><span class="acts"><button class="btn on" id="save" disabled>저장</button></span></div>
     <div id="list"></div>
   </main>
   <script nonce="${nonce}">${CLIENT}</script>`);
@@ -183,7 +171,9 @@ const CLIENT = String.raw`
   const $ = (s) => document.querySelector(s);
   const DAY = 864e5;
   const TIER = { 1: '긴급', 2: '높음', 3: '주의', 4: '보통' };
+  const TYPE = { priv: '권한 탈취', rce: '원격 코드 실행', data: '데이터 침해', auth: '인증 우회', dos: '서비스 거부' };
   const kstDay = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+  const fmtDay = (day) => Number(day.slice(5, 7)) + '/' + Number(day.slice(8, 10));
   const el = (tag, props, kids) => {
     const node = Object.assign(document.createElement(tag), props || {});
     (kids || []).forEach((k) => node.append(k));
@@ -207,12 +197,14 @@ const CLIENT = String.raw`
     return res.json();
   };
 
-  let items, saved, sha, checked;
+  let items, saved, sha, checked, watch;
+  let only = false;
   try {
     const [meta, featured, cur] = await Promise.all(['/api/data/meta.json', '/api/data/featured.json', '/api/hidden'].map(load));
     // 메인 화면(assets/main.js)과 같은 기준: 최근 N일 안에 메인에 올라온 것, 미평가 제외.
     const from = kstDay(Date.now() - (meta.config.featuredWindowDays - 1) * DAY);
     items = featured.filter((r) => r.fa >= from && r.tier <= 4).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
+    watch = meta.config.watchTypes || [];
     saved = new Set(cur.hidden);
     sha = cur.sha;
     checked = new Set(saved);
@@ -223,20 +215,37 @@ const CLIENT = String.raw`
 
   const title = (r) => (r.ko && r.ko.t) || r.t || (r.kev && r.kev.name) || (r.d || '').split(/(?<=[.!?])\s/)[0].slice(0, 110) || r.id;
   const product = (r) => (r.kev && r.kev.vp ? r.kev.vp : (r.pr && r.pr[0]) || []).filter(Boolean).join(' ');
+  // 상황판 목록과 같은 표시: 악용·공격코드·KISA 배지와 공격 유형.
+  function marks(r) {
+    const tag = (className, textContent) => el('span', { className, textContent });
+    const out = [];
+    if (r.kev) out.push(tag('bd bd-kev', '악용 확인'));
+    else if (r.e === 'active') out.push(tag('bd bd-kev', '악용 중'));
+    if (r.e === 'poc') out.push(tag('bd bd-poc', '공격코드 공개'));
+    if (r.kisa && r.kisa.length) out.push(tag('bd bd-kisa', 'KISA'));
+    for (const t of r.ty || []) out.push(tag('ty' + (watch.includes(t) ? ' ty-on' : ''), TYPE[t] || t));
+    return out;
+  }
 
   function summary() {
     const changed = checked.size !== saved.size || [...checked].some((id) => !saved.has(id));
     $('#save').disabled = !changed;
-    $('#count').textContent = '메인 ' + items.length + '건 중 ' + items.filter((r) => checked.has(r.id)).length + '건 숨김' + (changed ? ' (저장 전)' : '');
+    $('#total').textContent = '메인 ' + items.length + '건';
+    $('#count').textContent = '중 ' + items.filter((r) => checked.has(r.id)).length + '건 숨김' + (changed ? ' · 저장 전' : '');
   }
 
-  function row(id, tier, main, sub) {
+  // 등급 제목과 그 아래 묶음 상자를 목록에 붙이고, 줄을 넣을 상자를 돌려준다.
+  function section(tier, label, note) {
+    const rows = el('div', { className: 'rows' + (tier === 1 ? ' urgent' : '') });
+    $('#list').append(el('h3', { className: 'sec' }, [el('i', { className: 't' + tier }), label + ' ', el('small', { textContent: note })]), rows);
+    return rows;
+  }
+
+  function row(id, tier, score, main, sub, extra) {
     const box = el('input', { type: 'checkbox', checked: checked.has(id) });
-    const line = el('label', { className: 'row' + (box.checked ? ' off' : '') }, [
-      box,
-      el('span', { className: 'tier' + (tier ? ' t' + tier : ''), textContent: tier ? TIER[tier] : '지난 건' }),
-      el('span', { className: 'tt' }, [el('b', { textContent: main }), el('small', { textContent: sub })]),
-    ]);
+    const tt = el('span', { className: 'tt' }, [el('b', { textContent: main }), el('small', { textContent: sub })]);
+    if (extra && extra.length) tt.append(el('span', null, extra));
+    const line = el('label', { className: 'row pick' + (box.checked ? ' off' : '') }, [box, el('span', { className: 'sc t' + tier, textContent: score }), tt]);
     box.addEventListener('change', () => {
       box.checked ? checked.add(id) : checked.delete(id);
       line.classList.toggle('off', box.checked);
@@ -247,32 +256,37 @@ const CLIENT = String.raw`
 
   function render() {
     const q = $('#q').value.trim().toLowerCase();
-    const only = $('#only').checked;
     const list = $('#list');
     list.textContent = '';
     let tier = 0;
+    let group;
     for (const r of items) {
       if (only && !checked.has(r.id)) continue;
       if (q && !(r.id + ' ' + title(r) + ' ' + product(r)).toLowerCase().includes(q)) continue;
       if (r.tier !== tier) {
         tier = r.tier;
-        list.append(el('h2', { textContent: TIER[tier] + ' ' + items.filter((x) => x.tier === tier).length + '건' }));
+        group = section(tier, TIER[tier], items.filter((x) => x.tier === tier).length + '건');
       }
-      list.append(row(r.id, r.tier, title(r), [r.id, product(r), r.s == null ? '' : 'CVSS ' + r.s.toFixed(1), r.fa].filter(Boolean).join(' · ')));
+      group.append(row(r.id, r.tier, r.s == null ? '–' : r.s.toFixed(1), title(r), [r.id, fmtDay(r.fa), product(r)].filter(Boolean).join(' · '), marks(r)));
     }
     // 숨겨 둔 것 가운데 기간이 지나 메인에서 이미 내려간 것. 체크를 풀고 저장하면 목록에서 지워진다.
     const known = new Set(items.map((r) => r.id));
     const old = [...saved].filter((id) => !known.has(id) && (!q || id.toLowerCase().includes(q))).sort();
     if (old.length) {
-      list.append(el('h2', { textContent: '기간이 지나 메인에서 내려간 숨김 ' + old.length + '건' }));
-      for (const id of old) list.append(row(id, 0, id, '체크를 풀고 저장하면 숨김 목록에서 지워집니다.'));
+      group = section(5, '기간이 지나 메인에서 내려간 숨김', old.length + '건 · 체크를 풀고 저장하면 숨김 목록에서 지워집니다');
+      for (const id of old) group.append(row(id, 5, '–', id, '숨김 목록에만 남아 있음'));
     }
-    if (!list.children.length) list.append(el('p', { className: 'empty', textContent: '해당하는 취약점이 없습니다.' }));
+    if (!list.children.length) list.append(el('div', { className: 'empty', textContent: '해당하는 취약점이 없습니다.' }));
     summary();
   }
 
   $('#q').addEventListener('input', render);
-  $('#only').addEventListener('change', render);
+  $('#only').addEventListener('click', () => {
+    only = !only;
+    $('#only').classList.toggle('on', only);
+    $('#only').setAttribute('aria-pressed', only);
+    render();
+  });
   $('#save').addEventListener('click', async () => {
     $('#save').disabled = true;
     status('저장하는 중…');
