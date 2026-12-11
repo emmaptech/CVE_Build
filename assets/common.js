@@ -219,8 +219,8 @@ function renderDetail() {
     ? `<button class="btn sm" data-tr="toggle">${showKo ? '원문 보기' : '번역 보기'}</button>`
     : `<button class="btn sm" data-tr="go"${view.busy ? ' disabled' : ''}>${view.busy ? '번역 중…' : '한글로 번역'}</button>`;
   const keyBox = view.askKey
-    ? `<form class="keybox"><p>번역에는 Google 제미나이 API 키가 필요합니다. 키는 이 브라우저에만 저장되고, 번역할 때 Google로만 전송됩니다. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">무료 키 발급</a></p>
-        <div><input type="password" name="key" placeholder="제미나이 API 키" autocomplete="off" aria-label="제미나이 API 키" required><button class="btn">저장하고 번역</button></div></form>`
+    ? `<form class="keybox"><p>번역에는 Claude API 키가 필요합니다. 키는 이 브라우저에만 저장되고, 번역할 때 Anthropic으로만 전송됩니다. 번역한 만큼 이 키의 계정에 요금이 부과됩니다. <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">키 발급</a></p>
+        <div><input type="password" name="key" placeholder="Claude API 키" autocomplete="off" aria-label="Claude API 키" required><button class="btn">저장하고 번역</button></div></form>`
     : '';
 
   $('.drawer', drawer).innerHTML = `
@@ -233,7 +233,7 @@ function renderDetail() {
     </div>
     <h3>이 등급인 이유</h3><ul>${tierReasons(r).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     ${r.ty?.length ? `<h3>공격 유형</h3><p class="tys">${typeTags(r, watchTypes)}</p>` : ''}
-    <h3 class="with-btn">설명${showKo ? ' <small>제미나이 번역 · 원문과 다를 수 있음</small>' : ''}${trButton}</h3>
+    <h3 class="with-btn">설명${showKo ? ' <small>기계 번역 · 원문과 다를 수 있음</small>' : ''}${trButton}</h3>
     ${view.error ? `<p class="tr-error" role="alert">${esc(view.error)}</p>` : ''}${keyBox}
     <p>${esc((showKo && ko.d ? ko.d : r.d) || '설명이 아직 없습니다.')}</p>
     ${kisaRows ? `<h3>KISA 보안공지</h3><ul>${kisaRows}</ul>` : ''}

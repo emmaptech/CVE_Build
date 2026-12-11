@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { computeTier, computeThreat } from '../lib/classify.mjs';
 import { normalizeRecord, kstDay, rawUrl } from '../lib/normalize.mjs';
 import { KISA_BASE, listUrl, viewUrl, parseList, parseNoticeCves, parseAlertLevel, makeNotice } from '../lib/kisa.mjs';
-import { createTranslator, sourceOf } from '../assets/gemini.js';
+import { createTranslator, sourceOf } from '../assets/claude.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
@@ -228,12 +228,12 @@ for (const rec of store.values()) {
 }
 
 // ---------- 5. 한글 번역 (설정한 등급만, 기본은 긴급) ----------
-// 제미나이 키(GEMINI_API_KEY)가 있을 때만 한다. 번역은 레코드의 ko에 남아 다음 실행부터는 다시 번역하지 않는다.
+// Claude API 키(ANTHROPIC_API_KEY)가 있을 때만 한다. 번역은 레코드의 ko에 남아 다음 실행부터는 다시 번역하지 않는다.
 // 여기서 실패해도 수집은 계속한다. 못 한 건은 다음 실행 때 이어서 한다.
 const translation = await translateTiers();
 async function translateTiers() {
   const tiers = cfg.translateTiers || [];
-  const out = { enabled: Boolean(process.env.GEMINI_API_KEY) && tiers.length > 0, tiers, done: 0, pending: 0 };
+  const out = { enabled: Boolean(process.env.ANTHROPIC_API_KEY) && tiers.length > 0, tiers, done: 0, pending: 0 };
   const hash = (src) => createHash('sha1').update(`${src.title}\n${src.description}`).digest('hex').slice(0, 10);
   // 원문이 바뀐 건은 다시 번역한다. 최근에 메인에 올라온 것부터.
   const todo = [...store.values()]
@@ -242,9 +242,9 @@ async function translateTiers() {
   out.pending = todo.length;
   if (!out.enabled || !todo.length) return out;
 
-  const translate = createTranslator(process.env.GEMINI_API_KEY, { timeout: 30000, ...(process.env.GEMINI_API_BASE ? { base: process.env.GEMINI_API_BASE } : {}) });
-  const scale = Number(process.env.GEMINI_WAIT_SCALE ?? 1); // 테스트에서 기다리는 시간을 줄이는 용도
-  const gap = 4000 * scale; // 무료 한도의 분당 요청 수를 넘지 않도록 간격을 둔다.
+  const translate = createTranslator(process.env.ANTHROPIC_API_KEY, { timeout: 30000, ...(process.env.ANTHROPIC_BASE_URL ? { base: process.env.ANTHROPIC_BASE_URL } : {}) });
+  const scale = Number(process.env.TRANSLATE_WAIT_SCALE ?? 1); // 테스트에서 기다리는 시간을 줄이는 용도
+  const gap = 1000 * scale; // 요청이 한꺼번에 몰리지 않도록 간격을 둔다.
   const deadline = Date.now() + 8 * 60000 * scale; // 번역 때문에 수집이 길어지지 않게 한다.
   const queue = todo.slice(0, cfg.translatePerRun || 30);
   let streak = 0; // 연달아 실패한 건수
@@ -262,9 +262,10 @@ async function translateTiers() {
       streak = 0;
       delete out.error;
     } catch (e) {
-      out.error = [e.code || 'fail', e.status, e.daily && 'daily'].filter(Boolean).join(' ');
-      log(`번역 실패 ${rec.id}: ${(e.tried || []).map((x) => [x.model, x.status, x.reason || x.code].filter(Boolean).join(' ')).join(' / ') || out.error}`);
-      if (e.code === 'key' || e.daily) break; // 키 문제와 하루 한도는 계속해도 같다.
+      out.error = [e.code || 'fail', e.status, e.capped && 'capped'].filter(Boolean).join(' ');
+      log(`번역 실패 ${rec.id}: ${[out.error, e.reason].filter(Boolean).join(' ')}`);
+      if (e.code === 'key' || e.code === 'billing' || e.capped) break; // 키·결제 문제와 월 사용 한도는 계속해도 같다.
+      if (e.code === 'refusal') continue; // 거절은 그 건만의 문제다. 다음 실행으로 넘기고 바로 다음 건을 한다.
       if (e.code === 'quota' && waits < 4) {
         // 분당 한도: 안내받은 시간(없으면 30초)만큼 쉬고 같은 건을 다시 한다.
         waits++;
@@ -272,7 +273,7 @@ async function translateTiers() {
         i--;
         continue;
       }
-      // 그 밖의 오류(제미나이 과부하 503 등)는 흔히 잠깐이다. 이 건은 다음 실행으로 넘기고 조금 쉬었다가 다음 건을 한다.
+      // 그 밖의 오류(Claude 과부하 529 등)는 흔히 잠깐이다. 이 건은 다음 실행으로 넘기고 조금 쉬었다가 다음 건을 한다.
       // 다섯 번 연달아 실패하면 이번 실행에서는 그만한다.
       if (e.code === 'quota' || ++streak >= 5) break;
       await sleep(10000 * scale);
