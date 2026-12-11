@@ -153,6 +153,7 @@ export function openDetail(r, ctx = {}) {
   }
   Object.assign(view, { r, ctx: { notices: new Map(), watchTypes: [], ...ctx }, original: false, busy: false, askKey: false, error: '' });
   renderDetail();
+  recordOpen(r, view.ctx.hash);
   if (!drawer.classList.contains('open')) {
     opener = document.activeElement;
     lockBackground(true);
@@ -246,13 +247,31 @@ function renderDetail() {
   if (hadFocus) ($('.with-btn [data-tr]:not([disabled])', drawer) || $('[data-close]', drawer)).focus();
 }
 
-export function closeDetail() {
-  if (drawer?.classList.contains('open')) {
+// 창을 열 때 방문 기록을 한 칸 쌓아, 휴대폰의 뒤로 가기가 페이지를 떠나지 않고 창만 닫게 한다.
+// useHash: 주소에 #CVE 번호를 넣어 그 취약점으로 바로 가는 링크가 되게 한다(메인 화면).
+function recordOpen(r, useHash) {
+  const url = useHash ? `#${r.id}` : location.href;
+  if (history.state?.cveDrawer) return history.replaceState(history.state, '', url); // 이미 쌓은 칸이 있으면 주소만 맞춘다
+  // 공유 링크로 들어와 주소에 이미 번호가 있으면 바탕 칸에서는 지운다. 뒤로 갔을 때 창이 다시 열리지 않게.
+  if (useHash && /^#CVE-/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+  history.pushState({ cveDrawer: true }, '', url);
+}
+// 뒤로 가기로 창을 연 칸에서 벗어나면 창을 닫는다.
+addEventListener('popstate', () => {
+  if (!history.state?.cveDrawer) closeDetail({ fromHistory: true });
+});
+
+export function closeDetail({ fromHistory = false } = {}) {
+  const wasOpen = drawer?.classList.contains('open');
+  if (wasOpen) {
     drawer.classList.remove('open');
     lockBackground(false);
     if (opener?.isConnected) opener.focus({ preventScroll: true });
     opener = null;
   }
   view.r = null;
-  if (/^#CVE-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (fromHistory || !wasOpen) return;
+  // X·바깥 누르기·Esc로 닫은 경우: 열 때 쌓은 칸을 되돌린다.
+  if (history.state?.cveDrawer) history.back();
+  else if (/^#CVE-/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
 }

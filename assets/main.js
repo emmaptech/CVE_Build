@@ -30,7 +30,7 @@ async function init() {
   document.addEventListener('cve-translated', renderFeed); // 번역한 제목을 목록에도 반영
   const open = () => {
     const r = byId.get(location.hash.slice(1));
-    if (r) openDetail(r, { notices, watchTypes });
+    if (r) openDetail(r, { notices, watchTypes, hash: true });
   };
   addEventListener('hashchange', open);
   open();
@@ -55,17 +55,14 @@ function refresh() {
   const q = new URLSearchParams();
   if (state.watchOnly) q.set('watch', '1');
   if (state.type) q.set('type', state.type);
-  history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+  history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
 }
 
 function onClick(e) {
   const item = e.target.closest('[data-id]');
   if (item) {
     const r = byId.get(item.dataset.id);
-    if (r) {
-      history.replaceState(null, '', `#${r.id}`);
-      openDetail(r, { notices, watchTypes });
-    }
+    if (r) openDetail(r, { notices, watchTypes, hash: true });
     return;
   }
   const act = e.target.closest('[data-act]');

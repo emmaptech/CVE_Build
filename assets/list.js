@@ -87,7 +87,7 @@ function syncUrl() {
   if (state.covered) p.set('covered', '1');
   if (state.text) p.set('q', state.text);
   if (state.sort !== 'tier') p.set('sort', state.sort);
-  history.replaceState(null, '', `${location.pathname}?${p}`);
+  history.replaceState(history.state, '', `${location.pathname}?${p}`);
 }
 
 function renderFilters() {
