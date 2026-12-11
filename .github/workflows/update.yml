@@ -3,8 +3,6 @@
 name: 데이터 갱신 및 배포
 
 on:
-  schedule:
-    - cron: '23 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
