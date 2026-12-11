@@ -221,12 +221,12 @@ function renderFeed() {
   // 날짜를 제품명 앞에 둔다. 좁은 화면에서 줄이 잘려도 날짜는 보이게.
   // 긴급 건은 CVE 공개일을, 그 밖의 등급은 메인에 올라온 날을 보여 준다. 올해가 아닌 공개일은 연도까지 쓴다.
   const pubDay = (r) => {
-    const day = kstDay(r.p);
+    const day = r.p ? kstDay(r.p) : ''; // 공개일이 비어 있는 건은 날짜를 표시하지 않는다
     return day ? `${day.slice(0, 4) === kstDay().slice(0, 4) ? '' : `${day.slice(0, 4)}/`}${fmtDay(day)} 공개` : '';
   };
   const sub = (r) => [r.id, r.tier === 1 ? pubDay(r) : fmtDay(r.fa), productOf(r)].filter(Boolean).map(esc).join(' · ');
   const extras = (r) => badges(r) + typeTags(r, watchTypes);
-  const hero = (r) => `<button class="hero" data-id="${r.id}"><span class="r1"><code>${r.id}</code>${badges(r)}<span class="sc">${scoreText(r)}</span></span><h3>${esc(titleOf(r))}</h3><p>${esc(descOf(r))}</p><span class="r3"><span>${typeTags(r, watchTypes)}</span><time datetime="${kstDay(r.p) || ''}" title="CVE 공개일">${pubDay(r)}</time></span></button>`;
+  const hero = (r) => `<button class="hero" data-id="${r.id}"><span class="r1"><code>${r.id}</code>${badges(r)}<span class="sc">${scoreText(r)}</span></span><h3>${esc(titleOf(r))}</h3><p>${esc(descOf(r))}</p><span class="r3"><span>${typeTags(r, watchTypes)}</span><time datetime="${r.p ? kstDay(r.p) : ''}" title="CVE 공개일">${pubDay(r)}</time></span></button>`;
   const row = (r) => `<button class="row" data-id="${r.id}"><span class="sc t${r.tier}">${scoreText(r)}</span><span class="tt"><b>${esc(titleOf(r))}</b><small>${sub(r)}</small>${extras(r) ? `<span>${extras(r)}</span>` : ''}</span></button>`;
 
   const sections = [1, 2, 3, 4]
