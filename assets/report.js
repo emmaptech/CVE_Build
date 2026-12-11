@@ -15,7 +15,8 @@ async function init() {
   notices = new Map(kisa.notices.map((n) => [n.id, n]));
   document.title = `취약점 일일 브리핑 ${date}`;
 
-  items = featured.filter((r) => r.fa === date && r.tier <= 4).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
+  const hidden = new Set(meta.config.hidden); // 관리 페이지에서 숨긴 것은 뺀다.
+  items = featured.filter((r) => r.fa === date && r.tier <= 4 && !hidden.has(r.id)).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
   const count = [1, 2, 3, 4].map((t) => items.filter((r) => r.tier === t).length);
   const all = meta.days.find((d) => d.date === date);
   const dayNotices = kisa.notices.filter((n) => n.date === date && !n.pinned);

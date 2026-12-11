@@ -12,6 +12,8 @@ import { createTranslator, sourceOf } from '../assets/claude.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const cfg = JSON.parse(await fs.readFile(path.join(ROOT, 'config.json'), 'utf8'));
+// 관리 페이지에서 메인 목록에서 내린 취약점 번호. 화면이 읽도록 meta.json에 그대로 싣는다.
+const hidden = JSON.parse(await fs.readFile(path.join(ROOT, 'hidden.json'), 'utf8'));
 
 const DELTA_URL = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json';
 const KEV_URL = 'https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json';
@@ -307,7 +309,7 @@ const threat = computeThreat({
 const dayList = [...days.keys()].sort().reverse();
 const meta = {
   updatedAt: NOW_ISO,
-  config: { featuredWindowDays: cfg.featuredWindowDays, retentionDays: cfg.retentionDays, watchTypes: cfg.watchTypes },
+  config: { featuredWindowDays: cfg.featuredWindowDays, retentionDays: cfg.retentionDays, watchTypes: cfg.watchTypes, hidden },
   threat,
   kisaAlert: kisa.alert,
   sources,

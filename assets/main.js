@@ -16,8 +16,10 @@ async function init() {
   notices = new Map(kisa.notices.map((n) => [n.id, n]));
   const from = dayOffset(kstDay(), -(meta.config.featuredWindowDays - 1));
   // 메인 대상: 최근 N일 안에 KISA·CISA가 다룬 것. 점수 없는 미평가는 별도 페이지에서 본다.
+  // 관리 페이지에서 숨긴 것은 뺀다.
+  const hidden = new Set(meta.config.hidden);
   items = featured
-    .filter((r) => r.fa >= from && r.tier <= 4)
+    .filter((r) => r.fa >= from && r.tier <= 4 && !hidden.has(r.id))
     .sort((a, b) => a.tier - b.tier || isNew(b) - isNew(a) || isWatch(b, watchTypes) - isWatch(a, watchTypes) || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
   byId = new Map(featured.map((r) => [r.id, r]));
 
