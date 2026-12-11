@@ -102,6 +102,9 @@ code { font-family: var(--mono); }
 .hero .r1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .hero code { font-size: 12px; font-weight: 600; color: var(--t1-ink); }
 .hero .sc { margin-left: auto; font-size: 17px; font-weight: 800; }
 .hero h3 { font-size: 15px; margin: 4px 0 2px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 맨 아래 줄: 왼쪽에 공격 유형, 오른쪽 끝에 메인에 올라온 날 */
+.hero .r3 { display: flex; align-items: flex-end; gap: 10px; } .hero .r3 > span { flex: 1; min-width: 0; }
+.hero time { font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hero p { margin: 0 0 6px; font-size: 12.5px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .rows { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 2px 12px; }
 .row { display: grid; grid-template-columns: 34px 1fr; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid #1c2128; padding: 8px 2px; border-radius: 0; }

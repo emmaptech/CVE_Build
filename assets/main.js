@@ -218,9 +218,10 @@ function renderRadar() {
 // ---------- 오른쪽 목록 ----------
 function renderFeed() {
   const list = items.filter(visible);
-  const sub = (r) => [r.id, productOf(r), fmtDay(r.fa)].filter(Boolean).map(esc).join(' · ');
+  // 날짜를 제품명 앞에 둔다. 좁은 화면에서 줄이 잘려도 날짜는 보이게.
+  const sub = (r) => [r.id, fmtDay(r.fa), productOf(r)].filter(Boolean).map(esc).join(' · ');
   const extras = (r) => badges(r) + typeTags(r, watchTypes);
-  const hero = (r) => `<button class="hero" data-id="${r.id}"><span class="r1"><code>${r.id}</code>${badges(r)}<span class="sc">${scoreText(r)}</span></span><h3>${esc(titleOf(r))}</h3><p>${esc(descOf(r))}</p><span>${typeTags(r, watchTypes)}</span></button>`;
+  const hero = (r) => `<button class="hero" data-id="${r.id}"><span class="r1"><code>${r.id}</code>${badges(r)}<span class="sc">${scoreText(r)}</span></span><h3>${esc(titleOf(r))}</h3><p>${esc(descOf(r))}</p><span class="r3"><span>${typeTags(r, watchTypes)}</span><time datetime="${r.fa}" title="메인에 올라온 날">${fmtDay(r.fa)} 등록</time></span></button>`;
   const row = (r) => `<button class="row" data-id="${r.id}"><span class="sc t${r.tier}">${scoreText(r)}</span><span class="tt"><b>${esc(titleOf(r))}</b><small>${sub(r)}</small>${extras(r) ? `<span>${extras(r)}</span>` : ''}</span></button>`;
 
   const sections = [1, 2, 3, 4]
