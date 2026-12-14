@@ -93,7 +93,7 @@ function onClick(e) {
     target.focus({ preventScroll: true });
     return;
   }
-  // 좁은 화면에서는 공격 방식 칸이 목록 아래에 있다. 거기서 고르면 바뀐 목록이 보이게 목록 위로 올려 준다.
+  // 태블릿 너비에서는 공격 방식 칸이 목록 아래에 있다. 거기서 고르면 바뀐 목록이 보이게 목록 위로 올려 준다.
   const under = act.closest('#watch') && $('#feed').getBoundingClientRect().bottom <= act.getBoundingClientRect().top;
   if (name === 'watch') state.watchOnly = !state.watchOnly;
   if (name === 'all') (state.watchOnly = false), (state.type = null);

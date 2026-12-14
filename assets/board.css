@@ -112,7 +112,7 @@ button.stat:hover { background: var(--muted); }
   #threat .in { padding: 0 16px; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; } #threat .lv { font-size: 44px; } #threat .meter, #threat .why { grid-column: 1 / -1; min-width: 0; }
   .wrap { padding: 16px 16px 32px; }
   .stats { grid-template-columns: 1fr 1fr; gap: 8px; } .stat { padding: 8px 12px; min-height: 60px; } .stat b { font-size: 40px; grid-row: auto; } .stat small { display: none; }
-  .cols { gap: 16px; margin-top: 16px; }
+  .cols { gap: 16px; margin-top: 16px; } .rc { order: 0; } /* 휴대폰 너비에서는 레이더·공격 방식을 목록보다 위에 둔다 */
   .rt th, .rt td { padding: 9px 5px; }
   .feed-head h2 { flex-basis: 100%; } .feed-head .btn { flex: 1; }
   .wts { grid-template-columns: 1fr 1fr; }
