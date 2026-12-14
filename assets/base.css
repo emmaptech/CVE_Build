@@ -76,6 +76,7 @@ code { font-family: inherit; }
 .drawer header .bd { margin-right: 0; }
 .drawer header button { position: absolute; top: 0; right: 0; width: 44px; height: 44px; font-size: 20px; text-align: center; border: 2px solid var(--frame); border-radius: 2px; }
 .drawer header button:hover { background: var(--muted); }
+.drawer header .acct-checker { position: static; width: auto; height: auto; font-size: 14px; } /* 닫기 버튼 왼쪽의 '검사기 제작'. 위의 닫기 버튼 규칙이 걸리지 않게 한다 */
 .drawer h2 { font-size: 24px; line-height: 1.35; margin: 14px 0 16px; font-weight: 800; }
 .drawer h3 { font-size: 14px; color: var(--ink-2); margin: 22px 0 6px; font-weight: 700; }
 .drawer p, .drawer li { font-size: 16px; line-height: 1.65; } .drawer ul { padding-left: 20px; list-style: disc; }

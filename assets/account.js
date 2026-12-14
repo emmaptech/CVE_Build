@@ -91,6 +91,13 @@ export function seenButton(id, className = 'btn') {
   return `<button type="button" class="${className} acct-seen${on ? ' on' : ''}" data-seen="${id}" aria-pressed="${on}">${on ? '✓ 확인함' : '확인함으로 표시'}</button>`;
 }
 
+// 상세 창에 넣는 '검사기 제작' 버튼. 로그인하지 않았으면 넣지 않는다.
+// 누르면 prompt(그 취약점의 검사기를 만들어 달라는 요청문. 화면 쪽이 만든다)를 창에 띄워 복사하게 한다.
+export function checkerButton(id, prompt, className = 'btn') {
+  if (!state.user || !CVE.test(id)) return '';
+  return `<button type="button" class="${className} acct-checker" data-checker="${esc(prompt)}">검사기 제작</button>`;
+}
+
 // ---- Firebase ----
 let sdkPromise = null;
 let fb = null; // 불러오기가 끝난 뒤의 Firebase 묶음
@@ -326,7 +333,8 @@ export function mountAdmin(link) {
 
 // ---- 로그인 창 ----
 let dialog;
-let mode = 'login'; // login | signup | menu | setup(첫 로그인 때 관심 유형 고르기)
+let mode = 'login'; // login | signup | menu | setup(첫 로그인 때 관심 유형 고르기) | checker(검사기 제작 요청문)
+let checkerText = ''; // checker 창에 띄울 요청문
 let busy = false;
 let notice = null; // { kind: 'error' | 'ok', text }
 // 카카오톡·네이버 앱 등의 '앱 안 브라우저'에서는 Google이 로그인을 막는다. 미리 알려 준다.
@@ -345,8 +353,11 @@ function openDialog(next) {
       e.preventDefault(); // Esc: 직접 닫아서 뒤로 가기 기록도 함께 정리한다
       closeDialog();
     });
+    // 상세 창 위에 뜬 경우(검사기 제작), Esc가 화면 쪽으로 넘어가 아래의 상세 창까지 닫지 않게 한다.
+    dialog.addEventListener('keydown', (e) => e.key === 'Escape' && e.stopPropagation());
   }
   mode = next;
+  dialog.classList.toggle('acct-wide', mode === 'checker');
   notice = null;
   busy = false;
   draftTypes = null;
@@ -384,6 +395,14 @@ function paintDialog() {
           <div class="acct-row"><button type="submit" class="acct-primary">${busy ? '저장 중…' : '고른 유형으로 시작하기'}</button><button type="button" class="acct-plain" data-acct="setup-skip">팀 공통 설정 그대로 쓰기</button></div>
         </fieldset>
       </form>`;
+    return;
+  }
+  if (mode === 'checker' && state.user) {
+    dialog.innerHTML = `${close}<h2 id="acct-title">검사기 제작</h2>
+      <p class="acct-hint">아래 요청문을 복사해 쓰시는 AI(Claude · ChatGPT · Gemini 등)에 붙여 넣으면, 이 취약점에 해당하는지 확인하는 검사기를 만들어 줍니다.</p>
+      <textarea class="acct-prompt" readonly aria-label="검사기 제작 요청문">${esc(checkerText)}</textarea>
+      ${msg}
+      <div class="acct-row end"><button type="button" class="acct-primary" data-acct="copy-prompt">요청문 복사</button></div>`;
     return;
   }
   if (mode === 'menu' && state.user) {
@@ -575,6 +594,15 @@ function onDialogClick(e) {
   const act = e.target.closest('button[data-acct]')?.dataset.acct;
   if (!act) return;
   if (act === 'close') return closeDialog();
+  if (act === 'copy-prompt') {
+    return Promise.resolve()
+      .then(() => navigator.clipboard.writeText(checkerText))
+      .then(
+        () => (notice = { kind: 'ok', text: '복사했습니다. 쓰시는 AI에 붙여 넣어 주세요.' }),
+        () => (notice = { kind: 'error', text: '복사하지 못했습니다. 요청문을 직접 선택해 복사해 주세요.' }),
+      )
+      .then(paintDialog);
+  }
   if (act === 'to-signup' || act === 'to-login') {
     const email = dialog.querySelector('input[name="email"]')?.value || '';
     mode = act === 'to-signup' ? 'signup' : 'login';
@@ -646,10 +674,16 @@ css.rel = 'stylesheet';
 css.href = new URL('./account.css', import.meta.url).href;
 document.head.append(css);
 
-// '확인함' 버튼은 어느 화면의 상세 창에 있든 여기서 처리한다. 화면 쪽 처리보다 먼저 받아서 넘기지 않는다.
+// '확인함'·'검사기 제작' 버튼은 어느 화면의 상세 창에 있든 여기서 처리한다. 화면 쪽 처리보다 먼저 받아서 넘기지 않는다.
 document.addEventListener(
   'click',
   (e) => {
+    const checker = e.target.closest?.('[data-checker]');
+    if (checker) {
+      e.stopPropagation();
+      checkerText = checker.dataset.checker;
+      return openDialog('checker');
+    }
     const btn = e.target.closest?.('[data-seen]');
     if (!btn || !CVE.test(btn.dataset.seen)) return;
     e.stopPropagation();

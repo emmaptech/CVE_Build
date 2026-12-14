@@ -14,8 +14,9 @@ import {
   descOf as bodyText,
   productOf as product,
   scoreText as score,
+  checkerPrompt,
 } from './common.js';
-import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton } from './account.js';
+import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton, checkerButton } from './account.js';
 import { layoutRadar, countTable, WIDE, COMPACT } from './radar.js';
 
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -594,7 +595,7 @@ function detail(id) {
 
   modal(
     id,
-    `<h2>${safe(title(r))}</h2><div class="flex">${badge(r.tier)} <b>CVSS ${score(r)}</b></div><div class="facts"><span>공개일</span><b>${pub(r)}</b><span>제품</span><b>${safe(product(r) || '정보 없음')}</b><span>공격 유형</span><b>${r.ty.map((k) => kinds[k]).join(', ') || '미분류'}</b><span>출처</span><b>${src(r).join(' · ') || 'CVE'}</b>${r.tier === 1 ? '<span>긴급 사유</span><b>실제 악용 확인</b>' : ''}</div><p>${safe(bodyText(r) || '상세 설명이 없습니다.')}</p><div class="action"><a href="https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">CVE 원문 ↗</a><button class="btn" data-save="${id}">${icon('mark')}${saved.has(id) ? '저장 취소' : '저장'}</button>${seenButton(id)}<button class="btn primary" data-act="close">확인</button></div>`,
+    `<h2>${safe(title(r))}</h2><div class="flex">${badge(r.tier)} <b>CVSS ${score(r)}</b>${checkerButton(id, checkerPrompt(r))}</div><div class="facts"><span>공개일</span><b>${pub(r)}</b><span>제품</span><b>${safe(product(r) || '정보 없음')}</b><span>공격 유형</span><b>${r.ty.map((k) => kinds[k]).join(', ') || '미분류'}</b><span>출처</span><b>${src(r).join(' · ') || 'CVE'}</b>${r.tier === 1 ? '<span>긴급 사유</span><b>실제 악용 확인</b>' : ''}</div><p>${safe(bodyText(r) || '상세 설명이 없습니다.')}</p><div class="action"><a href="https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">CVE 원문 ↗</a><button class="btn" data-save="${id}">${icon('mark')}${saved.has(id) ? '저장 취소' : '저장'}</button>${seenButton(id)}<button class="btn primary" data-act="close">확인</button></div>`,
   );
 }
 
