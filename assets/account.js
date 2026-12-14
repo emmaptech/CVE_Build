@@ -50,10 +50,12 @@ function cleanPrefs(raw) {
   // setup: 관심 유형을 고르는 첫 안내를 이미 마쳤는지(골랐거나, 팀 공통 설정을 그대로 쓰기로 했거나)
   return { watchTypes: types?.length ? TYPE_KEYS.filter((t) => types.includes(t)) : null, seen, setup: Boolean(raw?.setup) };
 }
+// 관리 페이지 주소. 관리자로 지정된 계정에만 값이 있다(loadAdmin).
+const cleanAdmin = (url) => (typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null);
 function readCache() {
   try {
     const raw = JSON.parse(store.get(CACHE) || 'null');
-    if (raw?.user?.uid) return { user: { uid: String(raw.user.uid), name: String(raw.user.name || ''), email: String(raw.user.email || '') }, prefs: cleanPrefs(raw.prefs) };
+    if (raw?.user?.uid) return { user: { uid: String(raw.user.uid), name: String(raw.user.name || ''), email: String(raw.user.email || '') }, prefs: cleanPrefs(raw.prefs), admin: cleanAdmin(raw.admin) };
   } catch {}
   return { user: null, prefs: cleanPrefs(null) };
 }
@@ -130,9 +132,10 @@ async function onUser(user) {
     return;
   }
   const same = state.user?.uid === user.uid;
-  state = { user: { uid: user.uid, name: user.displayName || (user.email || '').split('@')[0] || '회원', email: user.email || '' }, prefs: same ? state.prefs : cleanPrefs(null) };
+  state = { user: { uid: user.uid, name: user.displayName || (user.email || '').split('@')[0] || '회원', email: user.email || '' }, prefs: same ? state.prefs : cleanPrefs(null), admin: same ? state.admin : null };
   saveCache();
   changed({ reload: false }); // 설정을 받아 온 뒤에 한 번만 판단한다
+  loadAdmin(user);
   try {
     const snap = await fb.fs.getDoc(prefsDoc());
     if (state.user?.uid !== user.uid) return; // 받아 오는 사이에 로그아웃했거나 다른 계정으로 바뀜
@@ -144,6 +147,22 @@ async function onUser(user) {
     toast(denied(err) ? RULES_MISSING : '회원 설정을 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요.');
   }
   changed();
+}
+
+// 관리자 확인: Firestore의 admins/{이메일} 문서가 있으면 그 안의 관리 페이지 주소(url)를 받아 머리글에 '관리' 버튼을 보여 준다.
+// 규칙(firestore.rules)이 확인된 이메일의 본인 문서만 읽게 하므로, 관리자 목록과 주소는 공개 코드에 들어가지 않는다.
+async function loadAdmin(user) {
+  let url = null;
+  try {
+    const snap = await fb.fs.getDoc(fb.fs.doc(fb.db, 'admins', user.email.toLowerCase()));
+    if (snap.exists()) url = cleanAdmin(snap.data().url);
+  } catch (err) {
+    if (!denied(err)) return; // 네트워크 문제 등: 전에 확인한 결과를 그대로 둔다
+  }
+  if (state.user?.uid !== user.uid || state.admin === url) return;
+  state.admin = url;
+  saveCache();
+  paintButtons();
 }
 
 // 첫 로그인 안내: 관심 유형을 아직 고른 적이 없는 회원에게 한 번 고르게 한다.
@@ -213,6 +232,9 @@ function paintButtons() {
     btn.innerHTML = u
       ? `<span class="acct-av" aria-hidden="true">${esc([...u.name][0] || '회')}</span><span class="acct-name">${esc(u.name)}</span>${hideSeen() ? '<i class="acct-dot" title="확인한 취약점 숨김 중"></i>' : ''}`
       : '<span>로그인</span>';
+    const admin = (u && state.admin) || '';
+    btn.adminLink.hidden = !admin;
+    btn.adminLink.href = admin || '#';
   }
 }
 // 목록의 항목(data-id가 CVE 번호인 것)에 '확인함' 표시를 붙인다. 화면이 다시 그려져도 따라간다.
@@ -255,7 +277,9 @@ export function mountAccount(container, className = '') {
     e.stopPropagation(); // 화면 쪽의 공통 누름 처리(목록 다시 그리기 등)가 따라 돌지 않게 한다
     openDialog(state.user ? 'menu' : 'login');
   });
-  container.append(btn);
+  // 관리자에게만 보이는 '관리' 버튼. 누르면 관리 페이지로 간다(거기서 관리용 아이디·비밀번호로 한 번 더 로그인한다).
+  btn.adminLink = Object.assign(document.createElement('a'), { className: `acct-btn acct-admin ${className}`.trim(), textContent: '관리', hidden: true });
+  container.append(btn.adminLink, btn);
   buttons.add(btn);
   paintButtons();
 }
@@ -341,7 +365,7 @@ function paintDialog() {
         <label class="acct-switch"><input type="checkbox" data-acct="hide"${hideSeen() ? ' checked' : ''}>확인한 취약점은 목록에서 숨기기 <small>(이 기기에만 적용)</small></label>
       </div>
       ${msg}
-      <div class="acct-row end"><button type="button" class="acct-plain" data-acct="signout"${dis}>로그아웃</button></div>`;
+      <div class="acct-row end">${state.admin ? `<a class="acct-plain" href="${esc(state.admin)}">관리 페이지</a>` : ''}<button type="button" class="acct-plain" data-acct="signout"${dis}>로그아웃</button></div>`;
     return;
   }
   const signup = mode === 'signup';

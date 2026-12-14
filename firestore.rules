@@ -1,10 +1,14 @@
 // Firestore 규칙: 로그인한 본인만 자기 설정 문서(users/{회원 번호})를 읽고 쓴다.
+// 관리자 문서(admins/{이메일})는 확인된 그 이메일로 로그인한 본인만 읽는다. 쓰기는 Firebase 콘솔에서만 한다.
 // Firebase 콘솔 → Firestore Database → 규칙 탭에 이 내용을 그대로 붙여 넣고 게시한다.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /admins/{email} {
+      allow get: if request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() == email;
     }
   }
 }

@@ -28,5 +28,8 @@ test('Firestore 규칙은 본인 문서만 허용한다', () => {
   const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
   assert.match(rules, /match \/users\/\{uid\}/);
   assert.match(rules, /request\.auth != null && request\.auth\.uid == uid/);
-  assert.equal((rules.match(/allow /g) || []).length, 1);
+  // 관리자 문서는 확인된 이메일의 본인만 읽고, 아무도 쓰지 못한다.
+  assert.match(rules, /match \/admins\/\{email\}/);
+  assert.match(rules, /allow get: if request\.auth != null && request\.auth\.token\.email_verified == true && request\.auth\.token\.email\.lower\(\) == email;/);
+  assert.equal((rules.match(/allow /g) || []).length, 2);
 });
