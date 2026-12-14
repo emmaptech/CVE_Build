@@ -1,10 +1,18 @@
 {
-  "watchTypes": ["priv", "data", "rce", "auth"],
+  "watchTypes": [
+    "priv",
+    "rce",
+    "data",
+    "auth",
+    "crypto"
+  ],
   "featuredWindowDays": 7,
   "retentionDays": 90,
   "bulkNoticeThreshold": 100,
   "bootstrapDays": 30,
-  "translateTiers": [1],
+  "translateTiers": [
+    1
+  ],
   "translatePerRun": 60,
   "statsUrl": "https://cve-board-stats.wodud0523.workers.dev"
 }
