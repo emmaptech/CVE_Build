@@ -5,7 +5,9 @@
   },
   "pinned": [],
   "notes": {},
-  "tiers": {},
+  "tiers": {
+    "CVE-2026-130807": 1
+  },
   "appliance": {
     "add": [],
     "skip": []
