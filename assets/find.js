@@ -147,6 +147,17 @@ function renderTypes() {
     .join('');
 }
 
+// 회사 이름은 두 줄까지 보인다. '악용' 표시는 이름 바로 뒤에 이어 붙여 함께 줄바꿈되게 해서, 긴 이름도 표시와 같이 두 줄에 들어간다.
+// 그래도 두 줄을 넘는 칸(tight)은 이름만 줄이고 표시는 옆에 따로 두어, 표시가 잘려 안 보이는 일이 없게 한다.
+function fitVendors() {
+  for (const b of document.querySelectorAll('#vendors b')) {
+    b.parentElement.classList.remove('tight');
+    if (b.scrollHeight > b.clientHeight + 2) b.parentElement.classList.add('tight');
+  }
+}
+if (typeof ResizeObserver === 'function') new ResizeObserver(fitVendors).observe($('#vendors')); // 창 너비가 바뀌면 다시 잰다
+document.fonts?.ready.then(fitVendors); // 글꼴이 늦게 오면 너비가 달라진다
+
 function renderVendors() {
   const by = new Map();
   for (const r of items) {
@@ -157,7 +168,8 @@ function renderVendors() {
   }
   const all = [...by].sort((a, b) => b[1].n - a[1].n || b[1].urgent - a[1].urgent || a[0].localeCompare(b[0]));
   const shown = state.allVendors ? all : all.slice(0, VENDOR_LIMIT);
-  $('#vendors').innerHTML = shown.map(([name, v]) => `<button type="button" data-vendor="${esc(name)}" title="${esc(name)}"><b>${esc(name)}</b>${v.urgent ? `<i class="ex">악용 ${v.urgent}</i>` : ''}<span>${v.n}건</span></button>`).join('');
+  $('#vendors').innerHTML = shown.map(([name, v]) => `<button type="button" data-vendor="${esc(name)}" title="${esc(name)}"><b><em>${esc(name)}</em>${v.urgent ? ` <i class="ex">악용 ${v.urgent}</i>` : ''}</b><span>${v.n}건</span></button>`).join('');
+  fitVendors();
   const more = $('#more-vendors');
   more.hidden = all.length <= VENDOR_LIMIT;
   more.textContent = state.allVendors ? '많이 나온 회사만 보기' : `회사 ${all.length}곳 모두 보기`;
