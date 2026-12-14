@@ -63,7 +63,8 @@
 .vd { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 20px; border: 2px solid var(--frame); border-radius: 4px; background: var(--card); overflow: hidden; }
 .vd button { display: flex; align-items: center; gap: 10px; padding: 0 18px; min-height: 68px; box-shadow: inset -1px -1px 0 var(--line); font-size: 18px; text-align: left; }
 .vd button:hover { background: var(--muted); }
-.vd b { font-weight: 800; } .vd span { margin-left: auto; font-size: 15.5px; color: var(--ink-2); font-weight: 700; white-space: nowrap; }
+/* 이름이 길어도 줄 높이가 달라지지 않게 두 줄까지만 보이고 나머지는 줄인다(전체 이름은 title로) */
+.vd b { font-weight: 800; min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } .vd span { margin-left: auto; font-size: 15.5px; color: var(--ink-2); font-weight: 700; white-space: nowrap; }
 .vd .ex { background: var(--danger); color: #fff; font-size: 14px; font-weight: 700; padding: 2px 8px; border-radius: 2px; white-space: nowrap; font-style: normal; }
 .more { margin-top: 12px; min-height: 44px; padding: 0 16px; border: 2px solid var(--frame); border-radius: 2px; font-weight: 700; font-size: 16px; background: var(--card); }
 .more:hover { background: var(--muted); }

@@ -157,7 +157,7 @@ function renderVendors() {
   }
   const all = [...by].sort((a, b) => b[1].n - a[1].n || b[1].urgent - a[1].urgent || a[0].localeCompare(b[0]));
   const shown = state.allVendors ? all : all.slice(0, VENDOR_LIMIT);
-  $('#vendors').innerHTML = shown.map(([name, v]) => `<button type="button" data-vendor="${esc(name)}"><b>${esc(name)}</b>${v.urgent ? `<i class="ex">악용 ${v.urgent}</i>` : ''}<span>${v.n}건</span></button>`).join('');
+  $('#vendors').innerHTML = shown.map(([name, v]) => `<button type="button" data-vendor="${esc(name)}" title="${esc(name)}"><b>${esc(name)}</b>${v.urgent ? `<i class="ex">악용 ${v.urgent}</i>` : ''}<span>${v.n}건</span></button>`).join('');
   const more = $('#more-vendors');
   more.hidden = all.length <= VENDOR_LIMIT;
   more.textContent = state.allVendors ? '많이 나온 회사만 보기' : `회사 ${all.length}곳 모두 보기`;
