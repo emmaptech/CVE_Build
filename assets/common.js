@@ -2,6 +2,7 @@
 
 import { cached, getKey, setKey, translateRecord } from './translate.js';
 import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton, checkerButton } from './account.js';
+import { isAppliance } from './appliance.js';
 
 export { effectiveWatchTypes };
 
@@ -67,7 +68,7 @@ export const scoreText = (r) => (r.s == null ? '–' : r.s.toFixed(1));
 // '검사기 제작' 요청문: AI에 붙여 넣으면 이 취약점에 해당하는지 확인하는 검사기를 만들어 달라는 글.
 // 검사기가 확인만 하도록(공격 코드 실행·설정 변경 금지) 조건을 함께 적는다. AI가 읽을 것이라 제목·설명은 원문을 쓴다.
 // 검사 대상(운영체제)은 회원이 창에서 적는 것이라 account.js가 이 글 뒤에 붙인다.
-export function checkerPrompt(r) {
+function checkerPrompt(r) {
   const products = (r.pr || []).map((p) => (p[1] && p[0] && p[1].toLowerCase().startsWith(p[0].toLowerCase()) ? p[1] : p.filter(Boolean).join(' '))).filter(Boolean);
   const facts = [
     ['번호', r.id],
@@ -94,6 +95,8 @@ ${facts
 - 영향받는 버전 범위와 패치된 버전은 위 참고 주소와 제조사 권고문에서 확인한 것만 쓴다. 확인하지 못한 부분은 추측하지 말고 "확인 필요"로 표시한다.
 - 실행 방법, 필요한 권한, 조치 방법(패치·임시 대응)을 함께 설명한다.`;
 }
+// 상세 창에 넣는 '검사기 제작' 버튼. 전용 OS 장비(appliance.js)의 취약점과 로그인하지 않은 사람에게는 내놓지 않는다.
+export const checkerFor = (r, className) => (isAppliance(r) ? '' : checkerButton(r.id, checkerPrompt(r), className));
 
 export function badges(r, { withNew = true } = {}) {
   const out = [];
@@ -294,7 +297,7 @@ function renderDetail() {
     : '';
 
   $('.drawer', drawer).innerHTML = `
-    <header><span class="tier t${r.tier}">${TIER[r.tier].label}</span><code>${r.id}</code>${badges(r)}${checkerButton(r.id, checkerPrompt(r), 'btn sm')}<button data-close aria-label="닫기">✕</button></header>
+    <header><span class="tier t${r.tier}">${TIER[r.tier].label}</span><code>${r.id}</code>${badges(r)}${checkerFor(r, 'btn sm')}<button data-close aria-label="닫기">✕</button></header>
     <h2>${esc((showKo && koTitle(r, ko)) || originalTitle(r))}</h2>
     <div class="facts">
       <div><b>${scoreText(r)}</b><span>CVSS</span></div>
