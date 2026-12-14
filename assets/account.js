@@ -334,7 +334,24 @@ export function mountAdmin(link) {
 // ---- 로그인 창 ----
 let dialog;
 let mode = 'login'; // login | signup | menu | setup(첫 로그인 때 관심 유형 고르기) | checker(검사기 제작 요청문)
-let checkerText = ''; // checker 창에 띄울 요청문
+let checkerText = ''; // checker 창: 화면 쪽이 만든 요청문(취약점과 검사기 조건)
+let checkerTargets = [{ os: '', ver: '' }]; // checker 창에 적은 검사 대상. 창을 닫았다 열어도(다른 취약점이어도) 남는다
+const OS_NAMES = ['Windows', 'Windows Server', 'Ubuntu', 'Debian', 'RHEL', 'Rocky Linux', 'CentOS', 'Amazon Linux', 'macOS'];
+// 요청문 전체: 화면 쪽이 준 글 뒤에 검사 대상을 붙인다. 적은 것이 없으면 AI가 먼저 묻게 한다.
+function checkerPrompt() {
+  const list = checkerTargets.map((t) => `${t.os} ${t.ver}`.trim()).filter(Boolean);
+  const tail = list.length
+    ? `[검사 대상]\n${list.map((x) => `- ${x}`).join('\n')}\n\n위 운영체제${list.length > 1 ? '마다 각각' : '에서'} 바로 실행할 수 있는 검사기를 만들어 줘.`
+    : '만들기 전에 검사할 시스템의 운영체제와 실행 환경(예: Windows PowerShell, Linux bash, Python)을 먼저 물어봐 줘.';
+  return `${checkerText}\n\n${tail}`;
+}
+const readTargets = () => [...dialog.querySelectorAll('.acct-target')].map((row) => ({ os: row.querySelector('[name="os"]').value.trim(), ver: row.querySelector('[name="ver"]').value.trim() }));
+// 칸에 적는 동안에는 창을 다시 그리지 않고(적던 자리를 잃지 않게) 요청문만 고친다.
+function onDialogInput() {
+  if (mode !== 'checker') return;
+  checkerTargets = readTargets();
+  dialog.querySelector('.acct-prompt').value = checkerPrompt();
+}
 let busy = false;
 let notice = null; // { kind: 'error' | 'ok', text }
 // 카카오톡·네이버 앱 등의 '앱 안 브라우저'에서는 Google이 로그인을 막는다. 미리 알려 준다.
@@ -349,6 +366,7 @@ function openDialog(next) {
     document.body.append(dialog);
     dialog.addEventListener('click', onDialogClick);
     dialog.addEventListener('submit', onSubmit);
+    dialog.addEventListener('input', onDialogInput);
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault(); // Esc: 직접 닫아서 뒤로 가기 기록도 함께 정리한다
       closeDialog();
@@ -400,7 +418,18 @@ function paintDialog() {
   if (mode === 'checker' && state.user) {
     dialog.innerHTML = `${close}<h2 id="acct-title">검사기 제작</h2>
       <p class="acct-hint">아래 요청문을 복사해 쓰시는 AI(Claude · ChatGPT · Gemini 등)에 붙여 넣으면, 이 취약점에 해당하는지 확인하는 검사기를 만들어 줍니다.</p>
-      <textarea class="acct-prompt" readonly aria-label="검사기 제작 요청문">${esc(checkerText)}</textarea>
+      <div class="acct-set">
+        <div class="acct-targets-head"><h3>검사할 시스템</h3><button type="button" class="acct-plain acct-add" data-acct="os-add" aria-label="운영체제 추가" title="운영체제 추가">+</button></div>
+        <p class="acct-hint">운영체제 종류와 버전을 적으면 요청문에 들어갑니다. <b>+</b>를 눌러 여러 개를 넣을 수 있습니다. 비워 두면 AI가 먼저 물어봅니다.</p>
+        <div class="acct-targets">${checkerTargets
+          .map(
+            (t, i) =>
+              `<div class="acct-target"><input type="text" name="os" list="acct-os" value="${esc(t.os)}" placeholder="OS 종류 (예: Windows Server)" aria-label="OS 종류 ${i + 1}" autocomplete="off"><input type="text" name="ver" value="${esc(t.ver)}" placeholder="버전 (예: 2019)" aria-label="버전 ${i + 1}" autocomplete="off">${checkerTargets.length > 1 ? `<button type="button" class="acct-plain acct-del" data-acct="os-del" data-i="${i}" aria-label="${i + 1}번째 운영체제 빼기" title="빼기">✕</button>` : ''}</div>`,
+          )
+          .join('')}</div>
+        <datalist id="acct-os">${OS_NAMES.map((name) => `<option value="${name}">`).join('')}</datalist>
+      </div>
+      <textarea class="acct-prompt" readonly aria-label="검사기 제작 요청문">${esc(checkerPrompt())}</textarea>
       ${msg}
       <div class="acct-row end"><button type="button" class="acct-primary" data-acct="copy-prompt">요청문 복사</button></div>`;
     return;
@@ -591,12 +620,22 @@ function onDialogClick(e) {
     return;
   }
   if (e.target.closest('a[data-acct="admin"]')) return openAdmin(e);
-  const act = e.target.closest('button[data-acct]')?.dataset.acct;
+  const pressed = e.target.closest('button[data-acct]');
+  const act = pressed?.dataset.acct;
   if (!act) return;
   if (act === 'close') return closeDialog();
+  if (act === 'os-add' || act === 'os-del') {
+    checkerTargets = readTargets();
+    if (act === 'os-add') checkerTargets.push({ os: '', ver: '' });
+    else checkerTargets.splice(Number(pressed.dataset.i), 1);
+    notice = null;
+    paintDialog();
+    dialog.querySelector(act === 'os-add' ? '.acct-target:last-child [name="os"]' : '[data-acct="os-add"]').focus();
+    return;
+  }
   if (act === 'copy-prompt') {
     return Promise.resolve()
-      .then(() => navigator.clipboard.writeText(checkerText))
+      .then(() => navigator.clipboard.writeText(checkerPrompt()))
       .then(
         () => (notice = { kind: 'ok', text: '복사했습니다. 쓰시는 AI에 붙여 넣어 주세요.' }),
         () => (notice = { kind: 'error', text: '복사하지 못했습니다. 요청문을 직접 선택해 복사해 주세요.' }),

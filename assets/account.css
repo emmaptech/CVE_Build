@@ -69,7 +69,12 @@
 /* 검사기 제작: 상세 창의 버튼(그 줄의 오른쪽 끝)과, 누르면 뜨는 요청문 창 */
 .acct-checker { margin-left: auto; }
 .acct-dialog.acct-wide { width: min(640px, calc(100vw - 24px)); }
-.acct-prompt { display: block; width: 100%; height: min(46vh, 380px); margin: 12px 0; padding: 10px 12px; border: 1px solid var(--a-line); border-radius: 8px; background: var(--a-field); color: var(--a-ink); font: inherit; font-size: 14px; line-height: 1.6; resize: vertical; }
+.acct-targets-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .acct-targets-head h3 { margin: 0; }
+.acct-add { width: 44px; padding: 0; font-size: 22px !important; line-height: 1; }
+.acct-targets { display: grid; gap: 8px; margin-top: 10px; }
+.acct-target { display: flex; gap: 8px; } .acct-del { width: 44px; padding: 0; flex: none; color: var(--a-ink2); }
+.acct-target input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--a-line); border-radius: 8px; background: var(--a-field); color: var(--a-ink); font: inherit; font-size: 16px; }
+.acct-prompt { display: block; width: 100%; height: min(34vh, 300px); margin: 12px 0; padding: 10px 12px; border: 1px solid var(--a-line); border-radius: 8px; background: var(--a-field); color: var(--a-ink); font: inherit; font-size: 14px; line-height: 1.6; resize: vertical; }
 
 /* 짧은 안내 */
 .acct-toast { position: fixed; left: 50%; bottom: 24px; z-index: 2147483000; max-width: calc(100vw - 32px); margin: 0; padding: 11px 16px; border-radius: 10px; background: var(--a-ink); color: var(--a-bg); font: 14.5px/1.45 'Pretendard', system-ui, sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
