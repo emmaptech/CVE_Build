@@ -372,7 +372,7 @@ function openDialog(next) {
       closeDialog();
     });
     // 상세 창 위에 뜬 경우(검사기 제작), Esc가 화면 쪽으로 넘어가 아래의 상세 창까지 닫지 않게 한다.
-    dialog.addEventListener('keydown', (e) => e.key === 'Escape' && e.stopPropagation());
+    window.addEventListener('keydown', (e) => e.key === 'Escape' && dialog.open && e.stopPropagation(), true);
   }
   mode = next;
   dialog.classList.toggle('acct-wide', mode === 'checker');
@@ -380,6 +380,7 @@ function openDialog(next) {
   busy = false;
   draftTypes = null;
   paintDialog();
+  dialog.inert = false;
   if (!dialog.open) {
     dialog.showModal();
     history.pushState({ ...history.state, cveAccount: true }, ''); // 휴대폰의 뒤로 가기로 창만 닫히게 한다
