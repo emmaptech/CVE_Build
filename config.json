@@ -6,5 +6,5 @@
   "bootstrapDays": 30,
   "translateTiers": [1],
   "translatePerRun": 60,
-  "statsUrl": ""
+  "statsUrl": "https://cve-board-stats.wodud0523.workers.dev"
 }
