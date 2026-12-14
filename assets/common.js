@@ -1,6 +1,9 @@
 // 모든 페이지가 함께 쓰는 것: 데이터 불러오기, 표기 규칙, 머리글, 상세 창.
 
 import { cached, getKey, setKey, translateRecord } from './translate.js';
+import { mountAccount, effectiveWatchTypes, seenButton } from './account.js';
+
+export { effectiveWatchTypes };
 
 export const TIER = {
   1: { label: '긴급', hint: '실제 악용 확인' },
@@ -9,7 +12,8 @@ export const TIER = {
   4: { label: '보통', hint: 'Medium · Low' },
   5: { label: '미평가', hint: '아직 점수 없음' },
 };
-export const TYPE = { priv: '권한 탈취', rce: '원격 코드 실행', data: '데이터 침해', auth: '인증 우회', dos: '서비스 거부' };
+import { TYPE, TYPE_HINT } from './types.js';
+export { TYPE, TYPE_HINT }; // 공격 유형의 이름과 한 줄 설명
 const DAY = 864e5;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -85,27 +89,61 @@ export function tierReasons(r) {
 
 // ---- 머리글 ----
 const NAV = [
-  ['index.html', '오늘'],
-  ['list.html?view=watch', '관심 유형'],
-  ['list.html?view=all', '전체 보기'],
-  ['list.html?view=unscored', '미평가'],
-  ['report.html', '보고서'],
+  ['index.html', '찾아보기'],
+  ['board.html', '상황판'],
+  ['list.html?view=all', '전체 목록'],
+  ['report.html', '일일 리포트'],
 ];
-export function renderHeader(active, meta) {
+// 데이터를 받기 전에도(meta 없이) 먼저 그려서 메뉴가 바로 보이고 화면이 밀리지 않게 한다.
+export function renderHeader(active, meta, listState) {
   const el = $('#top');
   const src = meta?.sources || {};
   const names = { cve: 'CVE', kev: 'CISA', kisa: 'KISA' };
-  const dots = Object.keys(names)
-    .map((k) => `<span class="src ${src[k]?.ok ? 'ok' : 'bad'}" title="${names[k]} ${src[k]?.ok ? '정상 수집' : `수집 실패 (마지막 성공 ${fmtDateTime(src[k]?.lastOk)})`}"><i></i>${names[k]}</span>`)
+  const bad = Object.keys(names)
+    .filter((k) => src[k] && !src[k].ok)
+    .map((k) => `<span class="src" title="마지막 성공 ${fmtDateTime(src[k].lastOk)}"><i></i>${names[k]} 수집 실패</span>`)
     .join('');
-  el.innerHTML = `
-    <a class="logo" href="index.html"><i></i>취약점 상황판</a>
-    <nav>${NAV.map(([href, label]) => `<a href="${href}"${label === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <div class="meta">${dots}<span>마지막 갱신 ${meta ? fmtDateTime(meta.updatedAt) : '-'}</span></div>`;
+  el.innerHTML = `<div class="in">
+    <a class="brand dh" href="index.html"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></i>취약점 찾아보기</a>
+    <nav class="nav" aria-label="주 메뉴">${NAV.map(([href, label]) => `<a href="${href}"${label === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <p class="upd">${meta ? `<span><b>${fmtDateTime(meta.updatedAt)}</b> 갱신</span>${bad}` : '&nbsp;'}</p>
+    <div class="tools"><button type="button" class="design-switch" title="대시보드 디자인으로 보기">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="M8 3v14M8 9h10"/></svg><span>디자인 변경</span>
+    </button><button type="button" class="theme-switch"></button></div></div>`;
+  // 밝은 화면 ↔ 어두운 화면. 버튼에는 '누르면 바뀔 쪽'을 그린다(밝을 때 달, 어두울 때 해).
+  const themeBtn = $('.theme-switch', el);
+  const paintTheme = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const label = dark ? '밝은 화면으로 바꾸기' : '어두운 화면으로 바꾸기';
+    themeBtn.title = label;
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.innerHTML = dark
+      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg>'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg>';
+  };
+  paintTheme();
+  themeBtn.onclick = () => window.cveTheme?.toggle();
+  mountAccount($('.tools', el), 'acct-classic'); // 로그인 버튼
+  document.removeEventListener('themechange', renderHeader.repaint);
+  document.addEventListener('themechange', (renderHeader.repaint = paintTheme));
+  // 목록 필터는 화면을 연 뒤에도 바뀌므로 클릭할 때 주소를 읽는다.
+  $('.design-switch', el).onclick = () => {
+    const target = new URL('dashboard.html', location.href);
+    if (active !== '찾아보기') target.search = location.search; // 찾아보기의 조건(회사 등)은 대시보드에 없는 것이라 넘기지 않는다
+    if (active === '일일 리포트') target.searchParams.set('view', 'report');
+    if (listState) {
+      // 기본값은 목록 주소에 생략되므로 실제 선택값으로 전달한다.
+      target.searchParams.set('view', listState.view);
+      target.searchParams.set('days', listState.days);
+      target.searchParams.set('tier', listState.tier.join(','));
+    }
+    location.assign(target);
+  };
 }
 
 export function showError(err) {
   console.error(err);
+  if (!$('#top')?.innerHTML) renderHeader('');
   const main = $('main') || document.body;
   main.innerHTML = `<div class="empty"><b>데이터를 불러오지 못했습니다.</b><br>아직 첫 수집이 끝나지 않았거나 일시적인 오류일 수 있습니다. 잠시 뒤 새로 고쳐 주세요.<br><small>${esc(err.message || err)}</small></div>`;
 }
@@ -242,7 +280,7 @@ function renderDetail() {
     <h3>자세히 보기</h3>
     <ul><li><a href="https://www.cve.org/CVERecord?id=${r.id}" target="_blank" rel="noopener">cve.org 원문</a></li>
     <li><a href="https://nvd.nist.gov/vuln/detail/${r.id}" target="_blank" rel="noopener">NVD 상세</a></li>${refs}</ul>
-    <footer><button class="btn" data-copy="${esc(share)}">이 취약점 링크 복사</button>${getKey() ? '<button class="linkish" data-tr="forget">저장된 번역 키 지우기</button>' : ''}</footer>`;
+    <footer><button class="btn" data-copy="${esc(share)}">이 취약점 링크 복사</button>${seenButton(r.id)}${getKey() ? '<button class="linkish" data-tr="forget">저장된 번역 키 지우기</button>' : ''}</footer>`;
   // 번역 버튼을 눌러 창을 다시 그린 경우, 사라진 버튼 대신 번역 버튼에 초점을 돌려준다.
   if (hadFocus) ($('.with-btn [data-tr]:not([disabled])', drawer) || $('[data-close]', drawer)).focus();
 }

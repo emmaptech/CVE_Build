@@ -64,7 +64,7 @@ function html(page, status = 200) {
       // no-referrer로 하면 브라우저가 로그인 양식을 보낼 때 Origin을 null로 보내 아래의 출처 검사에 걸린다.
       'referrer-policy': 'same-origin',
       'x-frame-options': 'DENY',
-      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline' ${new URL(SITE).origin}; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline' ${new URL(SITE).origin}; font-src ${new URL(SITE).origin}; script-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
     },
   });
 }
@@ -122,46 +122,49 @@ export default {
 };
 
 // ---------- 화면 ----------
-// 모양은 상황판의 스타일(assets/style.css)을 그대로 불러 쓴다. 여기에는 관리 화면에만 있는 것만 적는다.
+// 모양은 사이트의 스타일(assets/base.css, board.css, list.css)을 그대로 불러 쓴다. 여기에는 관리 화면에만 있는 것만 적는다.
 const STYLE = `
-  body { background: #0b0d10; color: #eceef1; }
-  .top .meta form { margin: 0; }
-  .listpage { max-width: 980px; }
+  .top .tools { margin-left: auto; } .top .tools form { margin: 0; }
   .list-bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0; }
-  #status { font-size: 13px; color: var(--ok); } #status.bad, .err { color: var(--t1-ink); }
+  #status { font-size: 15px; font-weight: 700; color: var(--ok); } #status.bad, .err { color: var(--danger-ink); }
   .sec i.t1 { background: var(--t1); } .sec i.t2 { background: var(--t2); } .sec i.t3 { background: var(--t3); } .sec i.t4 { background: var(--t4); } .sec i.t5 { background: var(--t5); }
-  .row.pick { grid-template-columns: 18px 34px 1fr; align-items: center; cursor: pointer; }
-  .row.pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
-  .row.pick.off .sc { opacity: .35; } .row.pick.off .tt > b { color: var(--ink-3); text-decoration: line-through; }
-  .login { width: calc(100% - 24px); max-width: 360px; margin: 14vh auto 0; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
-  .login .f input { width: 100%; } .login .btn { padding: 8px; } .login .err { margin: 0; font-size: 13px; }
+  .row.pick { grid-template-columns: 20px 40px minmax(0, 1fr); align-items: center; cursor: pointer; }
+  .row.pick input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+  .row.pick.off .sc { opacity: .4; } .row.pick.off .tt > b { color: var(--ink-2); text-decoration: line-through; }
+  .login { width: calc(100% - 24px); max-width: 400px; margin: 14vh auto 0; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .login .err { font-size: 15px; font-weight: 700; }
 `;
 
-const shell = (body) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>취약점 상황판 관리</title><link rel="stylesheet" href="${SITE}/assets/style.css"><style>${STYLE}</style></head><body>${body}</body></html>`;
+const CSS = ['base', 'board', 'list'].map((name) => `<link rel="stylesheet" href="${SITE}/assets/${name}.css">`).join('');
+const shell = (body) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>취약점 찾아보기 관리</title>${CSS}<style>${STYLE}</style></head><body>${body}</body></html>`;
+
+const BRAND = '<i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></i>';
 
 const loginPage = (error = '') => () =>
   shell(`<form class="card login" method="post" action="/login">
-    <span class="logo"><i></i>취약점 상황판 관리</span>
+    <span class="brand dh">${BRAND}취약점 찾아보기 관리</span>
     ${error ? `<p class="err" role="alert">${error}</p>` : ''}
     <label class="f"><span>아이디</span><input type="text" name="user" autocomplete="username" required autofocus></label>
     <label class="f"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn on">로그인</button>
   </form>`);
 
-// 상황판 머리글(assets/common.js의 NAV)과 같은 메뉴. 누르면 공개 사이트로 간다.
-const NAV = [['index.html', '오늘'], ['list.html?view=watch', '관심 유형'], ['list.html?view=all', '전체 보기'], ['list.html?view=unscored', '미평가'], ['report.html', '보고서']];
+// 사이트 머리글(assets/common.js의 NAV)과 같은 메뉴. 누르면 공개 사이트로 간다.
+const NAV = [['index.html', '찾아보기'], ['board.html', '상황판'], ['list.html?view=all', '전체 목록'], ['report.html', '일일 리포트']];
 
 const adminPage = (nonce) =>
-  shell(`<header class="top">
-    <a class="logo" href="${SITE}/"><i></i>취약점 상황판</a>
-    <nav>${NAV.map(([href, label]) => `<a href="${SITE}/${href}">${label}</a>`).join('')}<a class="on" aria-current="page" href="/">관리</a></nav>
-    <div class="meta"><form method="post" action="/logout"><button class="btn">로그아웃</button></form></div>
-  </header>
-  <main class="listpage">
-    <div class="list-head"><h1>메인 목록 관리</h1><p>메인 화면(최근 <span id="days">7</span>일)에 올라온 취약점입니다. 숨길 것에 체크하고 저장하면 메인 화면과 일일 보고서에서 빠집니다. 전체 보기에는 그대로 남고, 체크를 풀고 저장하면 다시 보입니다.</p></div>
-    <div class="filters"><label class="f grow"><span>검색</span><input id="q" type="search" placeholder="CVE 번호 · 제목 · 제품"></label><button class="chip" id="only" aria-pressed="false">숨긴 것만</button></div>
-    <div class="list-bar"><b id="total"></b><span class="of" id="count"></span><span id="status" role="status">불러오는 중…</span><span class="acts"><button class="btn on" id="save" disabled>저장</button></span></div>
-    <div id="list"></div>
+  shell(`<header class="top"><div class="in">
+    <a class="brand dh" href="${SITE}/">${BRAND}취약점 찾아보기</a>
+    <nav class="nav" aria-label="주 메뉴">${NAV.map(([href, label]) => `<a href="${SITE}/${href}">${label}</a>`).join('')}<a class="on" aria-current="page" href="/">관리</a></nav>
+    <div class="tools"><form method="post" action="/logout"><button class="btn">로그아웃</button></form></div>
+  </div></header>
+  <main>
+    <section class="band"><div class="in"><h1>숨김 관리</h1><p>최근 <span id="days">7</span>일 동안 주요 취약점으로 올라온 것입니다. 숨길 것에 체크하고 저장하면 찾아보기·상황판·대시보드와 일일 리포트에서 빠집니다. 전체 목록에는 그대로 남고, 체크를 풀고 저장하면 다시 보입니다.</p></div></section>
+    <div class="listpage">
+      <div class="filters card"><label class="f grow"><span>검색</span><input id="q" type="search" placeholder="CVE 번호 · 제목 · 제품"></label><div class="f"><span>보기</span><div><button class="chip" id="only" aria-pressed="false">숨긴 것만</button></div></div></div>
+      <div class="list-bar"><b id="total"></b><span class="of" id="count"></span><span id="status" role="status">불러오는 중…</span><span class="acts"><button class="btn on" id="save" disabled>저장</button></span></div>
+      <div id="list"></div>
+    </div>
   </main>
   <script nonce="${nonce}">${CLIENT}</script>`);
 
@@ -171,7 +174,7 @@ const CLIENT = String.raw`
   const $ = (s) => document.querySelector(s);
   const DAY = 864e5;
   const TIER = { 1: '긴급', 2: '높음', 3: '주의', 4: '보통' };
-  const TYPE = { priv: '권한 탈취', rce: '원격 코드 실행', data: '데이터 침해', auth: '인증 우회', dos: '서비스 거부' };
+  const TYPE = { priv: '권한 탈취', rce: '원격 코드 실행', data: '데이터 침해', auth: '인증 우회', dos: '서비스 거부', mem: '메모리 손상', file: '파일 접근·경로 조작', inject: 'SQL 등 삽입', forge: '요청 위조', crypto: '암호화·인증서' }; // assets/types.js와 같게
   const kstDay = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
   const fmtDay = (day) => Number(day.slice(5, 7)) + '/' + Number(day.slice(8, 10));
   const el = (tag, props, kids) => {
@@ -201,7 +204,7 @@ const CLIENT = String.raw`
   let only = false;
   try {
     const [meta, featured, cur] = await Promise.all(['/api/data/meta.json', '/api/data/featured.json', '/api/hidden'].map(load));
-    // 메인 화면(assets/main.js)과 같은 기준: 최근 N일 안에 메인에 올라온 것, 미평가 제외.
+    // 찾아보기·상황판(assets/find.js, main.js)과 같은 기준: 최근 N일 안에 주요 취약점으로 올라온 것, 미평가 제외.
     const from = kstDay(Date.now() - (meta.config.featuredWindowDays - 1) * DAY);
     items = featured.filter((r) => r.fa >= from && r.tier <= 4).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
     watch = meta.config.watchTypes || [];
@@ -230,7 +233,7 @@ const CLIENT = String.raw`
   function summary() {
     const changed = checked.size !== saved.size || [...checked].some((id) => !saved.has(id));
     $('#save').disabled = !changed;
-    $('#total').textContent = '메인 ' + items.length + '건';
+    $('#total').textContent = '주요 ' + items.length + '건';
     $('#count').textContent = '중 ' + items.filter((r) => checked.has(r.id)).length + '건 숨김' + (changed ? ' · 저장 전' : '');
   }
 
@@ -273,7 +276,7 @@ const CLIENT = String.raw`
     const known = new Set(items.map((r) => r.id));
     const old = [...saved].filter((id) => !known.has(id) && (!q || id.toLowerCase().includes(q))).sort();
     if (old.length) {
-      group = section(5, '기간이 지나 메인에서 내려간 숨김', old.length + '건 · 체크를 풀고 저장하면 숨김 목록에서 지워집니다');
+      group = section(5, '기간이 지나 화면에서 내려간 숨김', old.length + '건 · 체크를 풀고 저장하면 숨김 목록에서 지워집니다');
       for (const id of old) group.append(row(id, 5, '–', id, '숨김 목록에만 남아 있음'));
     }
     if (!list.children.length) list.append(el('div', { className: 'empty', textContent: '해당하는 취약점이 없습니다.' }));

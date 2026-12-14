@@ -62,7 +62,7 @@ jobs:
       - name: 사이트 묶기
         run: |
           mkdir _site
-          cp -r index.html list.html report.html assets config.json data _site/
+          cp -r index.html board.html list.html report.html dashboard.html assets config.json data _site/
           rm -f _site/data/state.json _site/data/tracked.json
 
       - uses: actions/configure-pages@v6

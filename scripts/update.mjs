@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { computeTier, computeThreat } from '../lib/classify.mjs';
+import { computeTier, computeThreat, refreshTypes } from '../lib/classify.mjs';
 import { normalizeRecord, kstDay, rawUrl } from '../lib/normalize.mjs';
 import { KISA_BASE, listUrl, viewUrl, parseList, parseNoticeCves, parseAlertLevel, makeNotice } from '../lib/kisa.mjs';
 import { createTranslator, sourceOf } from '../assets/claude.js';
@@ -286,6 +286,15 @@ async function translateTiers() {
 }
 
 // ---------- 6. 보관 기간 정리 후 파일로 나누기 ----------
+// 유형 규칙이 바뀌었을 수 있으니, 저장해 둔 레코드도 지금 규칙으로 유형을 다시 매긴다.
+let retyped = 0;
+for (const rec of store.values()) {
+  const ty = refreshTypes(rec);
+  if (ty.join() !== (rec.ty || []).join()) retyped++;
+  rec.ty = ty;
+}
+if (retyped) log(`유형을 다시 매긴 레코드 ${retyped}건`);
+
 const days = new Map();
 const featured = [];
 const tracked = [];

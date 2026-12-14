@@ -1,0 +1,10 @@
+// Firestore 규칙: 로그인한 본인만 자기 설정 문서(users/{회원 번호})를 읽고 쓴다.
+// Firebase 콘솔 → Firestore Database → 규칙 탭에 이 내용을 그대로 붙여 넣고 게시한다.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
