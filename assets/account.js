@@ -149,7 +149,7 @@ async function onUser(user) {
   changed();
 }
 
-// 관리자 확인: Firestore의 admins/{이메일} 문서가 있으면 그 안의 관리 페이지 주소(url)를 받아 머리글에 '관리' 버튼을 보여 준다.
+// 관리자 확인: Firestore의 admins/{이메일} 문서가 있으면 그 안의 관리 페이지 주소(url)를 받아 '관리' 메뉴를 보여 준다.
 // 규칙(firestore.rules)이 확인된 이메일의 본인 문서만 읽게 하므로, 관리자 목록과 주소는 공개 코드에 들어가지 않는다.
 async function loadAdmin(user) {
   let url = null;
@@ -239,6 +239,7 @@ function toggleSeen(id) {
 
 // ---- 화면 반영 ----
 const buttons = new Set(); // 머리글에 달아 둔 로그인 버튼들
+const adminLinks = new Set(); // 화면이 맡긴 '관리' 링크들(mountAdmin)
 function paintButtons() {
   for (const btn of buttons) {
     if (!btn.isConnected) {
@@ -251,9 +252,15 @@ function paintButtons() {
     btn.innerHTML = u
       ? `<span class="acct-av" aria-hidden="true">${esc([...u.name][0] || '회')}</span><span class="acct-name">${esc(u.name)}</span>${hideSeen() ? '<i class="acct-dot" title="확인한 취약점 숨김 중"></i>' : ''}`
       : '<span>로그인</span>';
-    const admin = (u && state.admin) || '';
-    btn.adminLink.hidden = !admin;
-    btn.adminLink.href = admin || '#';
+  }
+  const admin = (state.user && state.admin) || '';
+  for (const link of adminLinks) {
+    if (!link.isConnected) {
+      adminLinks.delete(link);
+      continue;
+    }
+    link.style.display = admin ? '' : 'none'; // hidden 속성은 화면마다 있는 display 규칙에 밀려서 쓰지 않는다
+    link.href = admin || '#';
   }
 }
 // 목록의 항목(data-id가 CVE 번호인 것)에 '확인함' 표시를 붙인다. 화면이 다시 그려져도 따라간다.
@@ -287,7 +294,8 @@ const hideSeen = () => store.get(HIDE) === '1';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // 머리글에 로그인 버튼을 단다. className: 그 화면의 버튼 모양에 맞추는 이름.
-export function mountAccount(container, className = '') {
+// withAdmin: 그 앞에 '관리' 버튼도 둔다('관리'를 둘 메뉴가 따로 없는 화면에서 쓴다).
+export function mountAccount(container, className = '', withAdmin = false) {
   if (!container) return;
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -296,14 +304,23 @@ export function mountAccount(container, className = '') {
     e.stopPropagation(); // 화면 쪽의 공통 누름 처리(목록 다시 그리기 등)가 따라 돌지 않게 한다
     openDialog(state.user ? 'menu' : 'login');
   });
-  // 관리자에게만 보이는 '관리' 버튼. 누르면 관리 페이지로 간다(openAdmin).
-  btn.adminLink = Object.assign(document.createElement('a'), { className: `acct-btn acct-admin ${className}`.trim(), textContent: '관리', hidden: true });
-  btn.adminLink.addEventListener('click', (e) => {
+  container.append(btn);
+  buttons.add(btn);
+  if (withAdmin) {
+    const link = Object.assign(document.createElement('a'), { className: `acct-btn acct-admin ${className}`.trim(), textContent: '관리' });
+    btn.before(link);
+    mountAdmin(link);
+  } else paintButtons();
+}
+
+// 화면이 만든 <a>를 '관리' 링크로 쓴다. 관리자에게만 보이고, 누르면 관리 페이지로 간다(openAdmin).
+export function mountAdmin(link) {
+  if (!link) return;
+  link.addEventListener('click', (e) => {
     e.stopPropagation();
     openAdmin(e);
   });
-  container.append(btn.adminLink, btn);
-  buttons.add(btn);
+  adminLinks.add(link);
   paintButtons();
 }
 

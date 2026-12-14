@@ -11,8 +11,8 @@
 /* 머리글의 버튼 */
 .acct-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; font: inherit; color: inherit; flex: none; position: relative; }
 .acct-btn.acct-classic { min-height: 40px; padding: 0 12px; border: 2px solid var(--frame, currentColor); border-radius: 2px; background: none; font-weight: 700; font-size: 15px; }
-/* 관리자에게만 보이는 '관리' 버튼. 좁은 화면에서는 머리글에 자리가 없어 계정 창 안의 '관리 페이지'로 대신한다. */
-.acct-admin { text-decoration: none; } .acct-admin[hidden] { display: none; }
+/* 관리자에게만 보이는 '관리' 버튼(대시보드의 일일 브리핑). 좁은 화면에서는 머리글에 자리가 없어 계정 창 안의 '관리 페이지'로 대신한다. */
+.acct-admin { text-decoration: none; }
 @media (max-width: 740px) { .acct-btn.acct-admin { display: none !important; } } /* 대시보드의 버튼 모양 규칙보다 앞서야 한다 */
 .acct-dialog a.acct-plain { display: inline-flex; align-items: center; margin-right: auto; color: var(--a-ink); text-decoration: none; }
 .acct-btn.acct-classic:hover { background: var(--muted, rgba(127, 127, 127, .15)); }

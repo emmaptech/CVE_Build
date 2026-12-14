@@ -1,7 +1,7 @@
 // 모든 페이지가 함께 쓰는 것: 데이터 불러오기, 표기 규칙, 머리글, 상세 창.
 
 import { cached, getKey, setKey, translateRecord } from './translate.js';
-import { mountAccount, effectiveWatchTypes, seenButton } from './account.js';
+import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton } from './account.js';
 
 export { effectiveWatchTypes };
 
@@ -105,7 +105,7 @@ export function renderHeader(active, meta, listState) {
     .join('');
   el.innerHTML = `<div class="in">
     <a class="brand dh" href="index.html"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></i>취약점 찾아보기</a>
-    <nav class="nav" aria-label="주 메뉴">${NAV.map(([href, label]) => `<a href="${href}"${label === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <nav class="nav" aria-label="주 메뉴">${NAV.map(([href, label]) => `<a href="${href}"${label === active ? ' class="on" aria-current="page"' : ''}>${label}</a>`).join('')}<a class="admin" style="display: none">관리</a></nav>
     <p class="upd">${meta ? `<span><b>${fmtDateTime(meta.updatedAt)}</b> 갱신</span>${bad}` : '&nbsp;'}</p>
     <div class="tools"><button type="button" class="design-switch" title="대시보드 디자인으로 보기">
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="M8 3v14M8 9h10"/></svg><span>디자인 변경</span>
@@ -124,6 +124,7 @@ export function renderHeader(active, meta, listState) {
   paintTheme();
   themeBtn.onclick = () => window.cveTheme?.toggle();
   mountAccount($('.tools', el), 'acct-classic'); // 로그인 버튼
+  mountAdmin($('.nav .admin', el)); // 관리자에게만 보이는 '관리' 메뉴
   document.removeEventListener('themechange', renderHeader.repaint);
   document.addEventListener('themechange', (renderHeader.repaint = paintTheme));
   // 목록 필터는 화면을 연 뒤에도 바뀌므로 클릭할 때 주소를 읽는다.

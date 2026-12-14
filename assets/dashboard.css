@@ -135,7 +135,15 @@ svg.ic {
   gap: 5px;
   margin-top: 36px;
 }
+/* 관리자에게만 보이는 '관리' 메뉴. 바로 위 메뉴 줄과 같은 모양으로 이어 붙인다. */
+.side .admin {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-top: 5px;
+}
 .nav button,
+.side .admin,
 .links button {
   height: 45px;
   justify-content: flex-start;
@@ -146,6 +154,7 @@ svg.ic {
   gap: 13px;
 }
 .nav button:hover,
+.side .admin:hover,
 .links button:hover,
 .help:hover {
   background: #f4f7fc;
@@ -2424,8 +2433,8 @@ dialog .action a {
     --label1: #ffa3ab; --label2: #ffb988; --label3: #f8d27a; --label4: #a9c5ec; --label5: #b8c3d4;
   }
   :where(html[data-theme='dark']) .side { background: var(--card); }
-  :where(html[data-theme='dark']) .nav button, :where(html[data-theme='dark']) .links button { color: #b3c3e0; }
-  :where(html[data-theme='dark']) .nav button:hover, :where(html[data-theme='dark']) .links button:hover, :where(html[data-theme='dark']) .help:hover { background: #202c48; }
+  :where(html[data-theme='dark']) .nav button, :where(html[data-theme='dark']) .side .admin, :where(html[data-theme='dark']) .links button { color: #b3c3e0; }
+  :where(html[data-theme='dark']) .nav button:hover, :where(html[data-theme='dark']) .side .admin:hover, :where(html[data-theme='dark']) .links button:hover, :where(html[data-theme='dark']) .help:hover { background: #202c48; }
   :where(html[data-theme='dark']) .nav button.sel, :where(html[data-theme='dark']) .links button.sel { background: #223260; color: #9dbdfe; }
   :where(html[data-theme='dark']) .nav small, :where(html[data-theme='dark']) .links small { color: #a1aec7; }
   :where(html[data-theme='dark']) .links h3, :where(html[data-theme='dark']) .sync h3 { color: #9ca9bf; }
