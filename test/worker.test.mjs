@@ -69,6 +69,36 @@ test('다른 사이트에서 보낸 요청과 시크릿이 빈 Worker는 받지 
   }
 });
 
+test('회원 로그인 증명(/sso): 관리자 문서가 읽히면 바로 열고, 아니면 막는다', async (t) => {
+  const SITE = 'https://emmaptech.github.io';
+  const tokenOf = (claims) => `h.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`;
+  const send = (token, origin = SITE) => post('/sso', new URLSearchParams({ token }), { origin });
+  const calls = fake(t, (url) => (url.endsWith('/admins/boss%40example.com') ? [200, { name: 'doc' }] : [403, {}]));
+
+  const boss = tokenOf({ email: 'Boss@Example.com' });
+  const ok = await send(boss);
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('set-cookie'), /^session=\d+\.[0-9a-f]{64}; Max-Age=28800; Path=\/; HttpOnly; Secure; SameSite=Strict$/);
+  assert.match(await ok.text(), /id="list"/);
+  assert.equal(calls[0].url, 'https://firestore.googleapis.com/v1/projects/cve-board/databases/(default)/documents/admins/boss%40example.com');
+  assert.equal(calls[0].headers.Authorization, `Bearer ${boss}`);
+  assert.equal((await call('/api/nothing', { headers: { cookie: cookieOf(ok) } })).status, 404); // 받은 쿠키로 통과한다
+
+  // Firestore가 읽기를 거절하면(관리자 문서가 없거나, 이메일이 확인되지 않았거나, 가짜 증명) 들어가지 못한다
+  const no = await send(tokenOf({ email: 'member@example.com' }));
+  assert.equal(no.status, 403);
+  assert.equal(no.headers.get('set-cookie'), null);
+  assert.match(await no.text(), /name="password"/);
+
+  // 모양이 틀린 증명은 Firestore까지 가지 않는다
+  const before = calls.length;
+  for (const bad of ['', 'abc', 'a.b.c', tokenOf({}), tokenOf({ email: 'a/b@example.com' }), tokenOf({ email: 'no-at-sign' })]) assert.equal((await send(bad)).status, 403, bad);
+  // 사이트가 아닌 곳에서 보낸 것, 사이트에서 보냈더라도 /sso가 아닌 것은 받지 않는다
+  assert.equal((await send(boss, 'https://evil.example')).status, 403);
+  assert.equal((await post('/login', form(env.ADMIN_USER, env.ADMIN_PASSWORD), { origin: SITE })).status, 403);
+  assert.equal(calls.length, before);
+});
+
 test('숨김 목록: 읽고, 정리해서 저장하고, 그사이 바뀌었으면 409를 알린다', async (t) => {
   const cookie = await signIn();
   const calls = fake(t, (url, init) => {

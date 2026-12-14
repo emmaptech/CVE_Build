@@ -1,11 +1,13 @@
 // Cloudflare Worker. 두 가지 일을 한다.
 //  1) 정해 둔 시각(Cron Trigger)마다 GitHub의 '데이터 갱신 및 배포' 워크플로를 실행시킨다.
 //  2) 로그인해야 열리는 관리 페이지를 보여 준다. 메인 화면에서 숨길 취약점을 고르면 저장소의 hidden.json을 고친다.
+//     들어오는 길은 둘: 관리용 아이디·비밀번호(/login), 또는 관리자로 지정된 회원이 사이트의 '관리' 버튼으로(/sso).
 // 필요한 시크릿: GITHUB_TOKEN(이 저장소의 Actions·Contents 쓰기 권한), ADMIN_USER, ADMIN_PASSWORD
 const REPO = 'emmaptech/CVE_Build';
 const BRANCH = 'main';
 const SITE = 'https://emmaptech.github.io/CVE_Build';
 const FILE = 'hidden.json';
+const FIREBASE_PROJECT = 'cve-board'; // 사이트의 회원 로그인(assets/firebase-config.js의 projectId)
 const SESSION_HOURS = 8;
 
 const github = (env, path, init = {}) =>
@@ -46,19 +48,40 @@ async function login(request, env) {
     await new Promise((r) => setTimeout(r, 1000)); // 비밀번호를 연달아 찍어 보는 시도를 늦춘다.
     return html(loginPage('아이디 또는 비밀번호가 올바르지 않습니다.'), 401);
   }
+  return redirect(await session(env));
+}
+
+async function session(env) {
   const exp = Date.now() + SESSION_HOURS * 3600e3;
-  return redirect(`session=${exp}.${await sign(env, exp)}; Max-Age=${SESSION_HOURS * 3600}`);
+  return `session=${exp}.${await sign(env, exp)}; Max-Age=${SESSION_HOURS * 3600}`;
+}
+
+// 사이트의 '관리' 버튼이 회원 로그인 증명(Firebase ID 토큰)을 보내오면, 관리자로 지정된 회원인지 확인하고 바로 들여보낸다.
+// 확인은 Firestore에 맡긴다: 그 토큰으로 admins/{이메일} 문서를 읽어 본다. 규칙(firestore.rules)이 확인된 그 이메일 본인에게만
+// 읽기를 허락하므로, 읽히면 토큰이 진짜이고 관리자 문서가 있다는 뜻이다. 토큰 안의 이메일은 읽을 문서를 고르는 데만 쓴다.
+async function sso(request, env) {
+  const token = String((await request.formData().catch(() => null))?.get('token') ?? '');
+  let email = '';
+  try {
+    email = String(JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email).toLowerCase();
+  } catch {}
+  const ok = /^[^\s/]+@[^\s/]+$/.test(email) && (await fetch(`https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT}/databases/(default)/documents/admins/${encodeURIComponent(email)}`, { headers: { Authorization: `Bearer ${token}` } })).status === 200;
+  if (!ok) return html(loginPage('관리자로 지정된 계정이 아닙니다. 관리용 아이디와 비밀번호로 로그인해 주세요.'), 403);
+  // 다른 사이트에서 넘어온 요청이라 주소를 옮기면(리디렉션) 방금 준 쿠키가 따라가지 않는다. 그래서 관리 화면을 여기서 바로 내준다.
+  return html(adminPage, 200, `${await session(env)}; ${COOKIE}`);
 }
 
 // ---------- 응답 ----------
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
-const redirect = (cookie) => new Response(null, { status: 303, headers: { location: '/', 'set-cookie': `${cookie}; Path=/; HttpOnly; Secure; SameSite=Strict` } });
-function html(page, status = 200) {
+const COOKIE = 'Path=/; HttpOnly; Secure; SameSite=Strict';
+const redirect = (cookie) => new Response(null, { status: 303, headers: { location: '/', 'set-cookie': `${cookie}; ${COOKIE}` } });
+function html(page, status = 200, cookie) {
   const nonce = crypto.randomUUID();
   return new Response(page(nonce), {
     status,
     headers: {
+      ...(cookie && { 'set-cookie': cookie }),
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       // no-referrer로 하면 브라우저가 로그인 양식을 보낼 때 Origin을 null로 보내 아래의 출처 검사에 걸린다.
@@ -104,8 +127,11 @@ export default {
     // 시크릿이 비어 있으면 빈 값끼리 맞아떨어져 로그인이 될 수 있으므로 아예 열지 않는다.
     if (!env.ADMIN_USER || !env.ADMIN_PASSWORD || !env.GITHUB_TOKEN) return text(503, '관리자 계정이 아직 설정되지 않았습니다. Worker의 시크릿(ADMIN_USER, ADMIN_PASSWORD, GITHUB_TOKEN)을 확인해 주세요.');
     // 다른 사이트에서 보낸 요청으로는 로그인하거나 목록을 바꾸지 못하게 한다.
-    if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) return text(403, '허용되지 않은 요청입니다.');
+    // 예외는 사이트의 '관리' 버튼이 보내는 /sso 하나뿐이다.
+    const from = request.headers.get('origin');
+    if (request.method !== 'GET' && from !== url.origin && !(route === 'POST /sso' && from === new URL(SITE).origin)) return text(403, '허용되지 않은 요청입니다.');
     if (route === 'POST /login') return login(request, env);
+    if (route === 'POST /sso') return sso(request, env);
     const ok = await loggedIn(request, env);
     if (route === 'GET /') return html(ok ? adminPage : loginPage());
     if (route === 'POST /logout') return redirect('session=; Max-Age=0');
@@ -171,6 +197,7 @@ const adminPage = (nonce) =>
 // 관리 화면에서 도는 스크립트. 취약점 제목은 밖에서 온 글이므로 innerHTML을 쓰지 않고 textContent로만 넣는다.
 const CLIENT = String.raw`
 (async function () {
+  history.replaceState(null, '', '/'); // 사이트의 '관리' 버튼으로 들어오면 주소가 /sso다. 새로고침해도 다시 보내지지 않게 고쳐 둔다.
   const $ = (s) => document.querySelector(s);
   const DAY = 864e5;
   const TIER = { 1: '긴급', 2: '높음', 3: '주의', 4: '보통' };

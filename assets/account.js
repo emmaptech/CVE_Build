@@ -165,6 +165,25 @@ async function loadAdmin(user) {
   paintButtons();
 }
 
+// '관리'를 눌렀을 때: 회원 로그인 증명(Firebase ID 토큰)을 관리 페이지의 /sso로 보낸다. 관리 페이지가 관리자인지 확인하고 바로 들여보낸다.
+// 증명을 받지 못하면(네트워크 문제 등) 그냥 관리 페이지로 간다. 거기서 관리용 아이디·비밀번호로 로그인하면 된다.
+async function openAdmin(e) {
+  e.preventDefault();
+  const url = state.admin;
+  if (!url) return;
+  try {
+    const { a } = await loadSdk();
+    await a.authStateReady();
+    const token = await a.currentUser.getIdToken();
+    const form = Object.assign(document.createElement('form'), { method: 'post', action: new URL('/sso', url).href, hidden: true });
+    form.append(Object.assign(document.createElement('input'), { type: 'hidden', name: 'token', value: token }));
+    document.body.append(form);
+    form.submit();
+  } catch {
+    location.href = url;
+  }
+}
+
 // 첫 로그인 안내: 관심 유형을 아직 고른 적이 없는 회원에게 한 번 고르게 한다.
 // 서버에서 설정을 받아 온 직후에만 부른다(사본만 보고 묻지 않는다). 로그인 창이 닫히는 동안과 겹치지 않게 조금 뒤에 연다.
 let setupTimer;
@@ -277,8 +296,12 @@ export function mountAccount(container, className = '') {
     e.stopPropagation(); // 화면 쪽의 공통 누름 처리(목록 다시 그리기 등)가 따라 돌지 않게 한다
     openDialog(state.user ? 'menu' : 'login');
   });
-  // 관리자에게만 보이는 '관리' 버튼. 누르면 관리 페이지로 간다(거기서 관리용 아이디·비밀번호로 한 번 더 로그인한다).
+  // 관리자에게만 보이는 '관리' 버튼. 누르면 관리 페이지로 간다(openAdmin).
   btn.adminLink = Object.assign(document.createElement('a'), { className: `acct-btn acct-admin ${className}`.trim(), textContent: '관리', hidden: true });
+  btn.adminLink.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openAdmin(e);
+  });
   container.append(btn.adminLink, btn);
   buttons.add(btn);
   paintButtons();
@@ -365,7 +388,7 @@ function paintDialog() {
         <label class="acct-switch"><input type="checkbox" data-acct="hide"${hideSeen() ? ' checked' : ''}>확인한 취약점은 목록에서 숨기기 <small>(이 기기에만 적용)</small></label>
       </div>
       ${msg}
-      <div class="acct-row end">${state.admin ? `<a class="acct-plain" href="${esc(state.admin)}">관리 페이지</a>` : ''}<button type="button" class="acct-plain" data-acct="signout"${dis}>로그아웃</button></div>`;
+      <div class="acct-row end">${state.admin ? `<a class="acct-plain" data-acct="admin" href="${esc(state.admin)}">관리 페이지</a>` : ''}<button type="button" class="acct-plain" data-acct="signout"${dis}>로그아웃</button></div>`;
     return;
   }
   const signup = mode === 'signup';
@@ -531,6 +554,7 @@ function onDialogClick(e) {
     markSeen();
     return;
   }
+  if (e.target.closest('a[data-acct="admin"]')) return openAdmin(e);
   const act = e.target.closest('button[data-acct]')?.dataset.acct;
   if (!act) return;
   if (act === 'close') return closeDialog();
