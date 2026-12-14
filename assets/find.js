@@ -1,5 +1,5 @@
 // 찾아보기 화면: 쓰는 제품 이름으로 최근 주요 취약점을 찾는다. 대상은 메인(오늘) 화면과 같다.
-import { effectiveWatchTypes, $, TIER, TYPE, TYPE_HINT, esc, loadJson, kstDay, dayOffset, fmtDay, titleOf, vendorOf, scoreText, renderHeader, showError, openDetail } from './common.js';
+import { effectiveWatchTypes, onMain, startSite, renderPins, $, TIER, TYPE, TYPE_HINT, esc, loadJson, kstDay, dayOffset, fmtDay, titleOf, vendorOf, scoreText, renderHeader, showError, openDetail } from './common.js';
 
 const DAY = 864e5;
 const GROUP_LIMIT = 8;
@@ -38,8 +38,8 @@ async function init() {
   notices = new Map(kisa.notices.map((n) => [n.id, n]));
   today = kstDay();
   const from = dayOffset(today, -(windowDays - 1));
-  const hidden = new Set(meta.config.hidden); // 관리 페이지에서 숨긴 것은 뺀다.
-  items = featured.filter((r) => r.fa >= from && r.tier <= 4 && !hidden.has(r.id)).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
+  startSite(meta, $('#top')); // 관리 페이지에서 숨긴 것은 빼고, 고정한 것은 기간이 지나도 넣는다.
+  items = featured.filter((r) => onMain(r, from)).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
   byId = new Map(featured.map((r) => [r.id, r]));
   for (const r of items) index(r);
   if (!TYPE[state.type]) state.type = '';
@@ -53,6 +53,7 @@ async function init() {
   $('#q').value = state.q;
   renderResults();
   bind();
+  renderPins(featured, (id) => openDetail(byId.get(id), { notices, watchTypes, hash: true }));
 
   const open = () => {
     const r = byId.get(location.hash.slice(1));

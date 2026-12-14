@@ -5,5 +5,6 @@
   "bulkNoticeThreshold": 100,
   "bootstrapDays": 30,
   "translateTiers": [1],
-  "translatePerRun": 60
+  "translatePerRun": 60,
+  "statsUrl": ""
 }

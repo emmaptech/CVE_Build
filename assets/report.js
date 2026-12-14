@@ -1,5 +1,5 @@
 // 보고서: 하루치 내용을 신문 1면처럼 정리한다. 날짜는 주소의 ?date= 로 고정되어 링크로 전달할 수 있고, 인쇄하면 그대로 문서가 된다.
-import { effectiveWatchTypes, $, TIER, TYPE, esc, loadJson, kstDay, dayOffset, fmtLongDay, titleOf, descOf, productOf, isWatch, scoreText, renderHeader, showError, openDetail } from './common.js';
+import { effectiveWatchTypes, isHidden, startSite, $, TIER, TYPE, esc, loadJson, kstDay, dayOffset, fmtLongDay, titleOf, descOf, productOf, isWatch, scoreText, renderHeader, showError, openDetail } from './common.js';
 
 const today = kstDay();
 const asked = new URLSearchParams(location.search).get('date');
@@ -16,8 +16,8 @@ async function init() {
   notices = new Map(kisa.notices.map((n) => [n.id, n]));
   document.title = `취약점 일일 브리핑 ${date}`;
 
-  const hidden = new Set(meta.config.hidden); // 관리 페이지에서 숨긴 것은 뺀다.
-  items = featured.filter((r) => r.fa === date && r.tier <= 4 && !hidden.has(r.id)).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
+  startSite(meta, $('#top')); // 관리 페이지에서 숨긴 것은 뺀다.
+  items = featured.filter((r) => r.fa === date && r.tier <= 4 && !isHidden(r.id)).sort((a, b) => a.tier - b.tier || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
   const count = [1, 2, 3, 4].map((t) => items.filter((r) => r.tier === t).length);
   const all = meta.days.find((d) => d.date === date);
   const dayNotices = kisa.notices.filter((n) => n.date === date && !n.pinned);

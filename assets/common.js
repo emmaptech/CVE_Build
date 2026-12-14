@@ -1,10 +1,12 @@
 // 모든 페이지가 함께 쓰는 것: 데이터 불러오기, 표기 규칙, 머리글, 상세 창.
 
 import { cached, getKey, setKey, translateRecord } from './translate.js';
-import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton, checkerButton } from './account.js';
+import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton, checkerButton, memberToken, currentUser } from './account.js';
+import { setSite, mountStrip, showNotice, showPins, pinnedOf, isPinned, noteOf, applianceExtra, statsUrl, onMain, isHidden } from './site.js';
+import { startStats } from './stats.js';
 import { isAppliance } from './appliance.js';
 
-export { effectiveWatchTypes };
+export { effectiveWatchTypes, onMain, isHidden, isPinned, noteOf };
 
 export const TIER = {
   1: { label: '긴급', hint: '실제 악용 확인' },
@@ -96,10 +98,31 @@ ${facts
 - 실행 방법, 필요한 권한, 조치 방법(패치·임시 대응)을 함께 설명한다.`;
 }
 // 상세 창에 넣는 '검사기 제작' 버튼. 전용 OS 장비(appliance.js)의 취약점과 로그인하지 않은 사람에게는 내놓지 않는다.
-export const checkerFor = (r, className) => (isAppliance(r) ? '' : checkerButton(r.id, checkerPrompt(r), className));
+export const checkerFor = (r, className) => (isAppliance(r, applianceExtra()) ? '' : checkerButton(r.id, checkerPrompt(r), className));
+
+// 관리 페이지에서 정한 것(공지·고정·메모·숨김 등)을 화면에 적용한다. 데이터(meta.json)를 받은 직후 한 번 부른다.
+// anchor: 공지 띠와 '관리자 고정' 묶음을 그 바로 뒤에 둔다.
+export function startSite(meta, anchor) {
+  setSite(meta.config);
+  const strip = mountStrip(anchor);
+  showNotice();
+  if (statsUrl()) {
+    document.documentElement.dataset.stats = '1'; // 로그인 창이 '접속 현황이 관리자에게 보인다'는 안내를 넣는다
+    startStats(statsUrl(), memberToken, () => currentUser()?.uid);
+  }
+  return strip;
+}
+// 첫 화면 위쪽의 '관리자 고정' 묶음. records: 메인 목록 전체(featured), open: 번호를 받아 상세 창을 여는 함수.
+export function renderPins(records, open) {
+  showPins(
+    pinnedOf(records).map((r) => ({ id: r.id, tier: r.tier, title: titleOf(r), sub: productOf(r) })),
+    open,
+  );
+}
 
 export function badges(r, { withNew = true } = {}) {
   const out = [];
+  if (isPinned(r.id)) out.push('<span class="bd bd-pin">고정</span>');
   if (withNew && isNew(r)) out.push('<span class="bd bd-new">신규</span>');
   if (r.kev) out.push('<span class="bd bd-kev" title="CISA 실제 악용 목록(KEV) 등재">악용 확인</span>');
   else if (r.e === 'active') out.push('<span class="bd bd-kev" title="CISA가 실제 악용 중으로 판정">악용 중</span>');
@@ -113,6 +136,7 @@ export const typeTags = (r, watchTypes = []) =>
 // 왜 이 등급인지 사람이 읽을 수 있는 문장으로
 export function tierReasons(r) {
   const out = [];
+  if (r.ta) out.push(`관리자가 등급을 '${TIER[r.tier].label}'(으)로 조정함 (자동 판정: ${TIER[r.ta].label})`);
   if (r.kev) out.push(`CISA 실제 악용 목록(KEV)에 ${r.kev.d} 등재${r.kev.rw ? ' · 랜섬웨어 공격에 사용됨' : ''}`);
   else if (r.e === 'active') out.push('CISA가 실제 악용 중으로 판정');
   if (r.s != null) out.push(`CVSS ${r.s.toFixed(1)} (v${r.sv}${r.src && r.src !== 'CNA' ? `, ${r.src} 평가` : ''})`);
@@ -131,6 +155,7 @@ const NAV = [
 // 데이터를 받기 전에도(meta 없이) 먼저 그려서 메뉴가 바로 보이고 화면이 밀리지 않게 한다.
 export function renderHeader(active, meta, listState) {
   const el = $('#top');
+  if (meta) startSite(meta, el); // 공지 띠, 숨김·고정·메모 등 관리 페이지에서 정한 것
   const src = meta?.sources || {};
   const names = { cve: 'CVE', kev: 'CISA', kisa: 'KISA' };
   const bad = Object.keys(names)
@@ -304,6 +329,7 @@ function renderDetail() {
       <div><b>${esc(productOf(r) || '-')}</b><span>영향 제품</span></div>
       <div><b>${r.p ? kstDay(r.p) : '-'}</b><span>공개일</span></div>
     </div>
+    ${noteOf(r.id) ? `<p class="site-memo"><b>관리자 메모</b>${esc(noteOf(r.id))}</p>` : ''}
     <h3>이 등급인 이유</h3><ul>${tierReasons(r).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     ${r.ty?.length ? `<h3>공격 유형</h3><p class="tys">${typeTags(r, watchTypes)}</p>` : ''}
     <h3 class="with-btn">설명${showKo ? ' <small>기계 번역 · 원문과 다를 수 있음</small>' : ''}${trButton}</h3>

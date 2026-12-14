@@ -15,7 +15,13 @@ import {
   productOf as product,
   scoreText as score,
   checkerFor,
+  startSite,
+  renderPins,
+  isHidden,
+  onMain,
+  noteOf,
 } from './common.js';
+import { hidePins } from './site.js';
 import { mountAccount, mountAdmin, effectiveWatchTypes, seenButton } from './account.js';
 import { layoutRadar, countTable, WIDE, COMPACT } from './radar.js';
 
@@ -38,8 +44,9 @@ const [meta, feature, kisa] = await Promise.all(['meta.json', 'featured.json', '
   $('#loading').innerHTML = '데이터를 불러올 수 없습니다. <a href="' + fallback + '">기존 디자인으로 돌아가기</a>';
   throw err;
 });
-const hidden = new Set(meta.config.hidden); // 관리 페이지에서 숨긴 것은 첫 화면과 리포트에서 뺀다.
-const archive = { ...meta, feature: feature.filter((r) => !hidden.has(r.id)), notices: kisa.notices.filter((n) => !n.pinned) };
+// 관리 페이지에서 정한 것: 공지 띠와 '관리자 고정' 묶음은 머리글 바로 아래에 두고, 숨긴 것은 첫 화면과 리포트에서 뺀다.
+startSite(meta, $('main .wrap > header.top'))?.classList.add('in-dash');
+const archive = { ...meta, feature: feature.filter((r) => !isHidden(r.id)), notices: kisa.notices.filter((n) => !n.pinned) };
 const first = meta.days.at(-1)?.date || today;
 const KIND_COLORS = ['#477cff', '#996aef', '#19b8ac', '#ff9852', '#5983a8', '#e0567a', '#c9a227', '#3fa7d6', '#7bb662', '#a8745a']; // 옆 메뉴의 관심 유형 점 색
 const watch = effectiveWatchTypes(meta.config.watchTypes); // 로그인한 사람이 고른 관심 유형이 있으면 그것을 쓴다
@@ -271,7 +278,7 @@ function trend() {
 }
 function summary() {
   const start = fromDate();
-  featured = archive.feature.filter((r) => r.fa >= start && r.tier <= 4);
+  featured = archive.feature.filter((r) => onMain(r, start)); // 고정한 것은 기간이 지나도 넣는다
   $('#period').textContent = $('#duration').textContent = period();
   let offset = 0,
     counts = [1, 2, 3, 4].map((t) => featured.filter((r) => r.tier === t).length);
@@ -377,6 +384,8 @@ async function render() {
   $('#caption').textContent = view === 'home' ? '주요 취약점' : view === 'kisa' ? '보안공지 목록' : '취약점 목록';
   $('.filterbox').hidden = notice;
   $('.tabs').hidden = !main; // 목록/레이더 전환은 첫 화면에만
+  if (main) renderPins(archive.feature, detail); // '관리자 고정' 묶음도 첫 화면에만
+  else hidePins();
   if (!main) mode = 'list';
   $('#query').placeholder = notice ? '공지 제목, CVE 번호 검색' : 'CVE 번호, 제품명 검색';
   $$('.tabs button').forEach((b) => {
@@ -595,7 +604,7 @@ function detail(id) {
 
   modal(
     id,
-    `<h2>${safe(title(r))}</h2><div class="flex">${badge(r.tier)} <b>CVSS ${score(r)}</b>${checkerFor(r)}</div><div class="facts"><span>공개일</span><b>${pub(r)}</b><span>제품</span><b>${safe(product(r) || '정보 없음')}</b><span>공격 유형</span><b>${r.ty.map((k) => kinds[k]).join(', ') || '미분류'}</b><span>출처</span><b>${src(r).join(' · ') || 'CVE'}</b>${r.tier === 1 ? '<span>긴급 사유</span><b>실제 악용 확인</b>' : ''}</div><p>${safe(bodyText(r) || '상세 설명이 없습니다.')}</p><div class="action"><a href="https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">CVE 원문 ↗</a><button class="btn" data-save="${id}">${icon('mark')}${saved.has(id) ? '저장 취소' : '저장'}</button>${seenButton(id)}<button class="btn primary" data-act="close">확인</button></div>`,
+    `<h2>${safe(title(r))}</h2><div class="flex">${badge(r.tier)} <b>CVSS ${score(r)}</b>${checkerFor(r)}</div><div class="facts"><span>공개일</span><b>${pub(r)}</b><span>제품</span><b>${safe(product(r) || '정보 없음')}</b><span>공격 유형</span><b>${r.ty.map((k) => kinds[k]).join(', ') || '미분류'}</b><span>출처</span><b>${src(r).join(' · ') || 'CVE'}</b>${r.ta ? `<span>등급 조정</span><b>관리자 지정 (자동 판정: ${tiers[r.ta]})</b>` : r.tier === 1 ? '<span>긴급 사유</span><b>실제 악용 확인</b>' : ''}</div>${noteOf(id) ? `<p class="site-memo"><b>관리자 메모</b>${safe(noteOf(id))}</p>` : ''}<p>${safe(bodyText(r) || '상세 설명이 없습니다.')}</p><div class="action"><a href="https://www.cve.org/CVERecord?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">CVE 원문 ↗</a><button class="btn" data-save="${id}">${icon('mark')}${saved.has(id) ? '저장 취소' : '저장'}</button>${seenButton(id)}<button class="btn primary" data-act="close">확인</button></div>`,
   );
 }
 

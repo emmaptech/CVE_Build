@@ -4,6 +4,11 @@ name: 데이터 갱신 및 배포
 
 on:
   workflow_dispatch:
+    inputs:
+      cves:
+        description: 다시 가져올 CVE 번호 (쉼표나 공백으로 구분, 비워 두면 평소처럼 갱신)
+        required: false
+        default: ''
   push:
     branches: [main]
 
@@ -44,6 +49,7 @@ jobs:
       - name: 취약점 데이터 수집
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FORCE_IDS: ${{ inputs.cves }}
         run: node scripts/update.mjs
 
       - name: 데이터 저장 (data 브랜치)

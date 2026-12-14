@@ -21,7 +21,12 @@ const RULES = [
 ];
 
 const key = (r) => ({ v: r.kev?.vp?.[0] || r.pr?.[0]?.[0] || '', p: r.kev?.vp?.[1] || r.pr?.[0]?.[1] || '' });
-export function isAppliance(r) {
+// extra: 관리 페이지에서 더한 낱말(소문자). add에 든 낱말이 회사·제품 이름에 있으면 장비로, skip에 있으면 장비가 아닌 것으로 본다. skip이 먼저다.
+export function isAppliance(r, extra = {}) {
   const k = key(r);
+  const name = `${k.v} ${k.p}`.toLowerCase();
+  const has = (words) => (words || []).some((w) => w && name.includes(w));
+  if (has(extra.skip)) return false;
+  if (has(extra.add)) return true;
   return !NOT_DEVICE.test(k.p) && RULES.some((test) => test(k));
 }

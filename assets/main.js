@@ -1,5 +1,5 @@
 // 상황판 화면: 위협 수준 띠, 등급별 건수, 레이더, 공격 방식, 지금 조치할 것과 등급별 목록, KISA 공지.
-import { effectiveWatchTypes, $, TIER, TYPE, esc, loadJson, kstDay, dayOffset, fmtDay, titleOf, productOf, isNew, isWatch, scoreText, badges, typeTags, renderHeader, showError, openDetail } from './common.js';
+import { effectiveWatchTypes, onMain, renderPins, $, TIER, TYPE, esc, loadJson, kstDay, dayOffset, fmtDay, titleOf, productOf, isNew, isWatch, scoreText, badges, typeTags, renderHeader, showError, openDetail } from './common.js';
 import { layoutRadar, countTable, WIDE, COMPACT } from './radar.js';
 
 const COLOR = { 1: 'var(--t1)', 2: 'var(--t2)', 3: 'var(--t3)', 4: 'var(--t4)' };
@@ -20,10 +20,9 @@ async function init() {
   notices = new Map(kisa.notices.map((n) => [n.id, n]));
   const from = dayOffset(kstDay(), -(meta.config.featuredWindowDays - 1));
   // 상황판 대상: 최근 N일 안에 KISA·CISA가 다룬 것. 점수 없는 미평가는 별도 화면에서 본다.
-  // 관리 페이지에서 숨긴 것은 뺀다.
-  const hidden = new Set(meta.config.hidden);
+  // 관리 페이지에서 숨긴 것은 빼고, 고정한 것은 기간이 지나도 넣는다.
   items = featured
-    .filter((r) => r.fa >= from && r.tier <= 4 && !hidden.has(r.id))
+    .filter((r) => onMain(r, from))
     .sort((a, b) => a.tier - b.tier || isNew(b) - isNew(a) || isWatch(b, watchTypes) - isWatch(a, watchTypes) || (b.s ?? 0) - (a.s ?? 0) || a.id.localeCompare(b.id));
   byId = new Map(featured.map((r) => [r.id, r]));
 
@@ -32,6 +31,7 @@ async function init() {
   renderTiers(from);
   renderKisa();
   refresh();
+  renderPins(featured, (id) => openDetail(byId.get(id), { notices, watchTypes, hash: true }));
 
   // 레이더 자리가 좁아지면 글자가 작아지지 않게 좁은 자리용 그림으로 바꾼다.
   new ResizeObserver(() => {

@@ -1,0 +1,39 @@
+/* 공지 띠와 '관리자 고정' 묶음, 상세 창의 관리자 메모. 두 디자인(기존 화면·대시보드)에서 함께 쓰므로 색을 여기서 따로 정한다. */
+.site-strip, .site-memo {
+  --s-bg: #fff; --s-ink: #1e293b; --s-ink2: #475569; --s-line: #cbd5e1; --s-soft: #f1f5f9;
+  --s-info-bg: #e8f0fe; --s-info-ink: #1e3a8a; --s-warn-bg: #fff1d6; --s-warn-ink: #7c2d12;
+  --s-t1: #b91c1c; --s-t2: #c2410c; --s-t3: #a16207; --s-t4: #475569;
+}
+[data-theme='dark'] :is(.site-strip, .site-memo) {
+  --s-bg: #1b2336; --s-ink: #f1f5f9; --s-ink2: #a9b6c9; --s-line: #475569; --s-soft: #272f42;
+  --s-info-bg: #1e2f55; --s-info-ink: #cfe0ff; --s-warn-bg: #4a3212; --s-warn-ink: #ffe2b0;
+  --s-t1: #ff8a8a; --s-t2: #ffb07a; --s-t3: #f5cf6b; --s-t4: #b8c3d4;
+}
+.site-strip { display: grid; gap: 12px; max-width: 1160px; margin: 0 auto; padding: 0 32px; font: 15px/1.5 'Pretendard', system-ui, sans-serif; color: var(--s-ink); }
+.site-strip > :not([hidden]):first-child { margin-top: 14px; }
+.site-strip:has(> :not([hidden])) { margin-bottom: 6px; }
+.site-strip.in-dash { max-width: none; padding: 0; margin-bottom: 16px; } .site-strip.in-dash > :not([hidden]):first-child { margin-top: 0; }
+.site-strip.in-dash:not(:has(> :not([hidden]))) { display: none; }
+
+.site-notice { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 10px; background: var(--s-info-bg); color: var(--s-info-ink); }
+.site-notice.warn { background: var(--s-warn-bg); color: var(--s-warn-ink); }
+.site-notice b { flex: none; font-weight: 800; } .site-notice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.site-notice button { flex: none; width: 32px; height: 32px; margin: -5px -6px -5px 0; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 16px; cursor: pointer; }
+.site-notice button:hover { background: rgba(127, 127, 127, .2); }
+
+.site-pins { padding: 14px 16px; border: 1px solid var(--s-line); border-radius: 12px; background: var(--s-bg); }
+.site-pins h2 { margin: 0 0 10px; font-size: 15px; font-weight: 800; color: var(--s-ink); }
+.site-pin-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.site-pin { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 9px 11px; border: 1px solid var(--s-line); border-radius: 10px; background: var(--s-soft); color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; }
+.site-pin:hover { border-color: var(--s-ink2); }
+.site-pin i { flex: none; min-width: 38px; padding: 2px 6px; border: 1px solid currentColor; border-radius: 6px; font-style: normal; font-size: 12.5px; font-weight: 800; text-align: center; }
+.site-pin i.t1 { color: var(--s-t1); } .site-pin i.t2 { color: var(--s-t2); } .site-pin i.t3 { color: var(--s-t3); } .site-pin i.t4, .site-pin i.t5 { color: var(--s-t4); }
+.site-pin span { display: grid; gap: 2px; min-width: 0; } .site-pin b { overflow-wrap: anywhere; font-weight: 700; }
+.site-pin small { color: var(--s-ink2); font-size: 13px; overflow-wrap: anywhere; } .site-pin em { font-style: normal; font-size: 13.5px; color: var(--s-ink); overflow-wrap: anywhere; }
+
+/* 상세 창 안의 관리자 메모 */
+.site-memo { margin: 14px 0; padding: 10px 13px; border-left: 4px solid var(--s-info-ink); border-radius: 6px; background: var(--s-info-bg); color: var(--s-info-ink); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.site-memo b { display: block; font-size: 13px; font-weight: 800; margin-bottom: 2px; }
+
+@media (max-width: 760px) { .site-strip { padding: 0 16px; } .site-strip.in-dash { padding: 0; } }
+@media print { .site-strip { display: none !important; } }
