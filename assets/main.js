@@ -229,8 +229,10 @@ function renderFeed() {
     return `<div class="rows${t === 1 ? ' urgent' : ''}" data-tier="${t}">${rows.slice(0, limit).map(row).join('')}${more}</div>`;
   };
 
-  // 긴급: 기한이 가까운 순. 기한이 없는 건은 뒤로.
-  const urgent = list.filter((r) => r.tier === 1).sort((a, b) => (daysLeft(a) ?? 9999) - (daysLeft(b) ?? 9999));
+  // 긴급: 최근 24시간 신규를 맨 위에(늦게 올라온 것부터), 그다음은 기한이 가까운 순. 기한이 없는 건은 뒤로.
+  // 새로 올라온 건은 기한이 멀거나 없어서, 기한 순으로만 두면 맨 아래로 내려가 눈에 띄지 않는다.
+  const arrived = (r) => Math.max(Date.parse(r.us || '') || 0, Date.parse(r.seen || '') || 0);
+  const urgent = list.filter((r) => r.tier === 1).sort((a, b) => isNew(b) - isNew(a) || (isNew(a) ? arrived(b) - arrived(a) : 0) || (daysLeft(a) ?? 9999) - (daysLeft(b) ?? 9999));
   const first = urgent.length ? block(1, urgent) : `<div class="empty">${filtered() ? '고른 조건에 맞는 긴급 건이 없습니다.' : '지금 조치할 긴급 건이 없습니다.'}</div>`;
   // 높음은 레이더 아래(왼쪽 단)에, 주의·보통은 긴급 아래(오른쪽 단)에 둔다.
   const section = (t) => {
@@ -240,7 +242,7 @@ function renderFeed() {
   };
 
   $('#feed').innerHTML = `
-    <div class="feed-head"><h2 data-sec="1" tabindex="-1">지금 조치할 것<small>긴급 ${urgent.length}건 · 기한 가까운 순${filtered() ? ` · 고른 조건 ${list.length}건 / 전체 ${items.length}건` : ''}</small></h2>
+    <div class="feed-head"><h2 data-sec="1" tabindex="-1">지금 조치할 것<small>긴급 ${urgent.length}건 · 신규 먼저, 기한 가까운 순${filtered() ? ` · 고른 조건 ${list.length}건 / 전체 ${items.length}건` : ''}</small></h2>
       <button class="btn${filtered() ? '' : ' on'}" data-act="all" aria-pressed="${!filtered()}">전체</button>
       <button class="btn${state.watchOnly ? ' on' : ''}" data-act="watch" aria-pressed="${state.watchOnly}">★ 관심 유형만</button></div>
     ${list.length ? first : '<div class="empty">조건에 맞는 취약점이 없습니다.</div>'}`;
